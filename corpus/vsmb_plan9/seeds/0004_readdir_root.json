@@ -1,0 +1,8 @@
+{
+  "name": "0004_readdir_root",
+  "params": {
+    "max_entries": 16,
+    "op": "readdir",
+    "rel_path": ""
+  }
+}

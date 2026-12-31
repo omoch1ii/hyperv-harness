@@ -1,0 +1,7 @@
+{
+  "name": "0001_capabilities",
+  "params": {
+    "limit": 32,
+    "op": "capabilities"
+  }
+}

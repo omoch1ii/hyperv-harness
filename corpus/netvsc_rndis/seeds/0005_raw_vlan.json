@@ -1,0 +1,11 @@
+{
+  "name": "0005_raw_vlan",
+  "params": {
+    "frame_kind": "vlan",
+    "iface": "auto",
+    "op": "raw_frame",
+    "payload_len": 8,
+    "send_count": 1,
+    "vlan_id": 1
+  }
+}

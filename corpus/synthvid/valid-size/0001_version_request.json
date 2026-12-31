@@ -1,0 +1,7 @@
+{
+  "name": "0001_version_request",
+  "params": {
+    "msg_type": 1,
+    "sv_version": 327683
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "name": "0006_nvsp_init",
+  "params": {
+    "child_relid": 16,
+    "mon_id": 2,
+    "msg_pad_len": 40,
+    "op": "nvsp_init",
+    "trans_id": 20481
+  }
+}

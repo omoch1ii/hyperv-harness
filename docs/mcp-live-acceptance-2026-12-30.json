@@ -1,0 +1,751 @@
+{
+  "ts": "2026-12-30T10:53:04.790Z",
+  "total": 40,
+  "passed": 40,
+  "failed": 0,
+  "wall_ms": 91357,
+  "checks": [
+    {
+      "name": "stdio_init_and_lab_state_l2",
+      "ok": true,
+      "elapsed_ms": 3750,
+      "detail": {
+        "rc": 0,
+        "build": "26100.34034",
+        "pf_ok": true
+      }
+    },
+    {
+      "name": "http_auth_and_session",
+      "ok": true,
+      "elapsed_ms": 13,
+      "detail": {
+        "c401": 401,
+        "c200": 200,
+        "c202": 202
+      }
+    },
+    {
+      "name": "lab_state_preflight_l2",
+      "ok": true,
+      "elapsed_ms": 3537,
+      "detail": {
+        "pf": {
+          "error": null,
+          "failed_checks": [],
+          "guest": "l2",
+          "ok": true
+        },
+        "pool": {
+          "cached_backends": 1,
+          "hits": 0,
+          "idle_ttl_s": 300.0,
+          "misses": 1,
+          "shared_l1_sessions": 1
+        }
+      }
+    },
+    {
+      "name": "lab_state_preflight_l2-vtpm",
+      "ok": true,
+      "elapsed_ms": 1127,
+      "detail": {
+        "pf": {
+          "error": null,
+          "failed_checks": [],
+          "guest": "l2-vtpm",
+          "ok": true
+        },
+        "pool": {
+          "cached_backends": 2,
+          "hits": 1,
+          "idle_ttl_s": 300.0,
+          "misses": 2,
+          "shared_l1_sessions": 1
+        }
+      }
+    },
+    {
+      "name": "lab_state_preflight_l2-win",
+      "ok": true,
+      "elapsed_ms": 3163,
+      "detail": {
+        "pf": {
+          "error": null,
+          "failed_checks": [],
+          "guest": "l2-win",
+          "ok": true
+        },
+        "pool": {
+          "cached_backends": 3,
+          "hits": 2,
+          "idle_ttl_s": 300.0,
+          "misses": 3,
+          "shared_l1_sessions": 1
+        }
+      }
+    },
+    {
+      "name": "probe_l2_cmd",
+      "ok": true,
+      "elapsed_ms": 326,
+      "detail": {
+        "artifact_dir": "<HARNESS_ROOT>/runs/_probes/probe-20261230T105150Z-710e2f",
+        "artifact_id": "probe-20261230T105150Z-710e2f",
+        "dmesg_tail": "",
+        "duration_ms": 12,
+        "exit_code": 0,
+        "kind": "cmd",
+        "l1_delta_summary": {
+          "checked": true,
+          "new_dump_count": 0,
+          "new_event_count": 0,
+          "new_event_ids": [],
+          "vm_not_running": false,
+          "vm_state": "Running",
+          "vmms_restarted": false,
+          "vmwp_crashed": false
+        },
+        "ok": true,
+        "probe_id": "probe-20261230T105150Z-710e2f",
+        "recovered": null,
+        "status": "ok",
+        "stderr_tail": "",
+        "stdout_tail": "6.8.0-139-generic\n",
+        "target": "l2"
+      }
+    },
+    {
+      "name": "probe_l2_script_py_streams",
+      "ok": true,
+      "elapsed_ms": 212,
+      "detail": {
+        "stdout": "PY_OUT\n",
+        "stderr": "PY_ERR\n"
+      }
+    },
+    {
+      "name": "probe_l2_c_exec_pthread",
+      "ok": true,
+      "elapsed_ms": 337,
+      "detail": {
+        "status": "ok",
+        "compiled_on": null,
+        "stdout": "PTHREAD_SUM=44\n",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "probe_l2_c_kmod_settle_dmesg",
+      "ok": true,
+      "elapsed_ms": 1294,
+      "detail": {
+        "status": "ok",
+        "error_kind": null,
+        "dmesg": "...\nt-of-tree module taints kernel.\n[   29.952323] hvprobe_probe_20261230T105150Z_4: module verification failed: signature and/or required key missing - tainting kernel\n[   29.952468] HVLAB_MCP_KMOD_INIT_OK\n[   30.112486] HVLAB_MCP_KMOD_EXIT_OK",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "artifact_grep_dmesg",
+      "ok": true,
+      "elapsed_ms": 1,
+      "detail": {
+        "artifact_id": "probe-20261230T105150Z-4772e1",
+        "content": "[   29.952468] HVLAB_MCP_KMOD_INIT_OK\n[   30.112486] HVLAB_MCP_KMOD_EXIT_OK",
+        "offset": 0,
+        "ok": true,
+        "returned_bytes": 75,
+        "stream": "dmesg",
+        "total_bytes": 75,
+        "truncated": false
+      }
+    },
+    {
+      "name": "artifact_grep_stdout",
+      "ok": true,
+      "elapsed_ms": 1,
+      "detail": {
+        "artifact_id": "probe-20261230T105150Z-5aefca",
+        "content": "PTHREAD_SUM=44",
+        "offset": 0,
+        "ok": true,
+        "returned_bytes": 14,
+        "stream": "stdout",
+        "total_bytes": 14,
+        "truncated": false
+      }
+    },
+    {
+      "name": "probe_l2_vtpm_tpm0",
+      "ok": true,
+      "elapsed_ms": 273,
+      "detail": {
+        "status": "ok",
+        "stdout": "crw-rw---- 1 tss root 10, 224 Dec 30 08:40 /dev/tpm0\n"
+      }
+    },
+    {
+      "name": "probe_l2_vtpm_private_ip",
+      "ok": true,
+      "elapsed_ms": 211,
+      "detail": {
+        "status": "ok",
+        "has_10_253_1_11": true
+      }
+    },
+    {
+      "name": "probe_l2_vtpm_kmod_status",
+      "ok": true,
+      "elapsed_ms": 197,
+      "detail": {
+        "status": "toolchain_missing",
+        "error_kind": "toolchain_missing",
+        "stderr": "missing guest build tools: make, gcc (kernel headers: present)\n"
+      }
+    },
+    {
+      "name": "probe_l2_win_cmd",
+      "ok": true,
+      "elapsed_ms": 2196,
+      "detail": {
+        "status": "ok",
+        "stdout": "HVLAB-L2-WIN\r\n",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "probe_l2_win_ps1_stream_sep",
+      "ok": true,
+      "elapsed_ms": 2659,
+      "detail": {
+        "status": "ok",
+        "stdout": "WIN_STDOUT_OK\r\n",
+        "stderr": "WIN_STDERR_OK\r\n"
+      }
+    },
+    {
+      "name": "probe_l2_win_cmd_script",
+      "ok": true,
+      "elapsed_ms": 2155,
+      "detail": {
+        "status": "ok",
+        "stdout": "\r\nMicrosoft Windows [Version 10.0.26100.32230]\r\n"
+      }
+    },
+    {
+      "name": "probe_l2_win_private_ip",
+      "ok": true,
+      "elapsed_ms": 3888,
+      "detail": {
+        "status": "ok",
+        "stdout": "198.51.100.12,192.0.2.12,127.0.0.1\r\n"
+      }
+    },
+    {
+      "name": "l2_to_l2_private_net_vtpm_to_win",
+      "ok": true,
+      "elapsed_ms": 258,
+      "detail": {
+        "stdout": "PING 198.51.100.12 (198.51.100.12) 56(84) bytes of data.\n64 bytes from 198.51.100.12: icmp_seq=1 ttl=128 time=0.455 ms\n\n--- 198.51.100.12 ping statistics ---\n1 packets transmitted, 1 received, 0% packet loss, time 0ms\nrtt min/avg/max/mdev = 0.455/0.455/0.455/0.000 ms\n",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "probe_container_nanoserver_cmd",
+      "ok": true,
+      "elapsed_ms": 6649,
+      "detail": {
+        "status": "ok",
+        "stdout": "\r\nMicrosoft Windows [Version 10.0.26100.34034]\r\n",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "probe_container_nanoserver_default_script",
+      "ok": true,
+      "elapsed_ms": 8752,
+      "detail": {
+        "status": "ok",
+        "stdout": "NANO_SCRIPT_OK\r\n"
+      }
+    },
+    {
+      "name": "probe_container_nanoserver_reject_ps1",
+      "ok": true,
+      "elapsed_ms": 1,
+      "detail": {
+        "ok": false,
+        "error_kind": "invalid_input",
+        "retryable": false,
+        "error": "container:nanoserver does not include powershell",
+        "next_action": "use target='container:servercore' for ps1 or lang='cmd' on nanoserver"
+      }
+    },
+    {
+      "name": "probe_container_servercore_ps1_streams",
+      "ok": true,
+      "elapsed_ms": 12115,
+      "detail": {
+        "status": "ok",
+        "stdout": "SC_OUT:Microsoft Windows NT 10.0.26100.0\r\n",
+        "stderr": "SC_ERR_OK\r\n"
+      }
+    },
+    {
+      "name": "concurrent_4way_shared_l1_session",
+      "ok": true,
+      "elapsed_ms": 10388,
+      "detail": [
+        {
+          "label": "c_l2",
+          "ok": true,
+          "ms": 10202
+        },
+        {
+          "label": "c_vtpm",
+          "ok": true,
+          "ms": 10387
+        },
+        {
+          "label": "c_win",
+          "ok": true,
+          "ms": 10295
+        },
+        {
+          "label": "c_state",
+          "ok": true,
+          "ms": 2724
+        }
+      ]
+    },
+    {
+      "name": "diag_kd_status",
+      "ok": true,
+      "elapsed_ms": 134,
+      "detail": {
+        "backend": "ssh",
+        "connect_cmd": "WinDbgX -k net:port=50000,key=<KDNET_KEY> -y \"srv*C:\\HyperV-Lab\\symbols*https://msdl.microsoft.com/download/symbols\"",
+        "debug_enabled": true,
+        "debug_type": "NET",
+        "debugger_present": false,
+        "kernel_enabled": true,
+        "ok": true,
+        "port": 50000,
+        "ts": "2026-12-30T10:52:39.596Z"
+      }
+    },
+    {
+      "name": "diag_kd_probe",
+      "ok": true,
+      "elapsed_ms": 9453,
+      "detail": {
+        "connect_cmd": "& \"C:\\Program Files\\WindowsApps\\Microsoft.WinDbg_1.2612.1001.0_x64__8wekyb3d8bbwe\\amd64\\kd.exe\" -k net:port=50000,key=<KDNET_KEY> -y \"srv*C:\\HyperV-Lab\\symbols*https://msdl.microsoft.com/download/symbols\"",
+        "connected": true,
+        "local_ip": "169.254.253.1.",
+        "ok": true,
+        "port": 50000,
+        "target_ip": "169.254.188.94"
+      }
+    },
+    {
+      "name": "diag_ttd_status",
+      "ok": true,
+      "elapsed_ms": 31,
+      "detail": {
+        "backend": "ssh",
+        "installed": true,
+        "ok": true,
+        "path": "C:\\Tools\\TTD\\TTD.exe",
+        "trace_count": 1,
+        "ts": "2026-12-30T10:52:46.583Z"
+      }
+    },
+    {
+      "name": "diag_containers_smoke",
+      "ok": true,
+      "elapsed_ms": 3833,
+      "detail": {
+        "backend": "ssh",
+        "image": "mcr.microsoft.com/windows/nanoserver:ltsc2025",
+        "isolation": "hyperv",
+        "ok": true,
+        "output": "Microsoft Windows [Version 10.0.26100.34034]",
+        "rc": 0,
+        "ts": "2026-12-30T10:52:50.417Z"
+      }
+    },
+    {
+      "name": "diag_collect",
+      "ok": true,
+      "elapsed_ms": 2406,
+      "detail": {
+        "dir": "<HARNESS_ROOT>/.state/collect/20261230T105250Z",
+        "dump_count": 0,
+        "event_count": 632,
+        "l1_error": null,
+        "l2_ok": true,
+        "ok": true,
+        "since": "2026-12-30T10:52:50.419Z",
+        "vm_state": "Running"
+      }
+    },
+    {
+      "name": "diag_screen_HVLab-L2",
+      "ok": true,
+      "elapsed_ms": 1636,
+      "detail": {
+        "backend": "ssh",
+        "height": 480,
+        "local_path": "<HARNESS_ROOT>/.state/screens/HVLab-L2-screen.png",
+        "ok": true,
+        "sha256": "a9e6d10ffee383e89c1e6246b832655c99528c20b0189796cd4472041bf4183e",
+        "size": 3038,
+        "ts": "2026-12-30T10:52:54.460Z",
+        "vm_name": "HVLab-L2",
+        "width": 640
+      }
+    },
+    {
+      "name": "diag_screen_HVLab-L2-vTPM",
+      "ok": true,
+      "elapsed_ms": 1608,
+      "detail": {
+        "backend": "ssh",
+        "height": 480,
+        "local_path": "<HARNESS_ROOT>/.state/screens/HVLab-L2-vTPM-screen.png",
+        "ok": true,
+        "sha256": "7acee2e52d3e9e01c0f9601e9e35d72b3b31d85b5791aa5d6b76abbff2e05c7a",
+        "size": 28310,
+        "ts": "2026-12-30T10:52:56.069Z",
+        "vm_name": "HVLab-L2-vTPM",
+        "width": 640
+      }
+    },
+    {
+      "name": "diag_screen_HVLab-L2-Win",
+      "ok": true,
+      "elapsed_ms": 1603,
+      "detail": {
+        "backend": "ssh",
+        "height": 480,
+        "local_path": "<HARNESS_ROOT>/.state/screens/HVLab-L2-Win-screen.png",
+        "ok": true,
+        "sha256": "1aca2375302856ff9e4e34f11634d126f40b6a022b456818ba015148de253caf",
+        "size": 2182,
+        "ts": "2026-12-30T10:52:57.673Z",
+        "vm_name": "HVLab-L2-Win",
+        "width": 640
+      }
+    },
+    {
+      "name": "diag_screen_HVLab-L1_or_elev_guard",
+      "ok": true,
+      "elapsed_ms": 262,
+      "detail": {
+        "backend": "ssh",
+        "error": "capturing HVLab-L1 screen from L0 requires elevated PowerShell",
+        "error_kind": "elevation_required",
+        "next_action": "use vm_name='HVLab-L2', 'HVLab-L2-vTPM', or 'HVLab-L2-Win' (captured via L1 with no UAC), or run Get-LabScreen.ps1 elevated on L0",
+        "ok": false,
+        "retryable": false,
+        "ts": "2026-12-30T10:52:57.935Z",
+        "vm_name": "HVLab-L1"
+      }
+    },
+    {
+      "name": "env_checkpoint_list",
+      "ok": true,
+      "elapsed_ms": 707,
+      "detail": {
+        "backend": "ssh",
+        "checkpoints": [
+          {
+            "created_at": "2026-12-28T08:06:22.0959990Z",
+            "name": "pre-test-20261228T0806Z",
+            "type": "Standard"
+          },
+          {
+            "created_at": "2026-12-29T05:19:34.5691440Z",
+            "name": "codex-lifecycle-20261229T051934Z-53766087",
+            "type": "Standard"
+          },
+          {
+            "created_at": "2026-12-29T06:15:29.4929730Z",
+            "name": "pre-campaign-synthvid-01",
+            "type": "Standard"
+          },
+          {
+            "created_at": "2026-12-30T08:04:19.0477690Z",
+            "name": "clean-secureboot-on-mok-20261230",
+            "type": "Standard"
+          },
+          {
+            "created_at": "2026-12-30T08:04:36.5126320Z",
+            "name": "ready-fuzz-20261230",
+            "type": "Standard"
+          },
+          {
+            "created_at": "2026-12-30T10:09:28.3390230Z",
+            "name": "ready-fuzz-cc-20261230",
+            "type": "Standard"
+          },
+          {
+            "created_at": "2026-12-30T10:31:12.2459040Z",
+            "name": "pre-campaign-hvcall-01",
+            "type": "Standard"
+          }
+        ],
+        "ok": true,
+        "ts": "2026-12-30T10:52:58.642Z",
+        "vm_name": "HVLab-L2"
+      }
+    },
+    {
+      "name": "env_mode_status",
+      "ok": true,
+      "elapsed_ms": 270,
+      "detail": {
+        "backend": "ssh",
+        "kd_transport": "net",
+        "mode": "status",
+        "ok": true,
+        "parsed": {
+          "BuildLabEx": "26100.34029.amd64fre.lt_release_svc_prod1.261204-2004",
+          "ComputerName": "HVLAB-L1",
+          "ContainersState": "Installed",
+          "CrashDumpEnabled": 7,
+          "CurrentBuild": "26100.34034",
+          "DockerReady": true,
+          "DumpFile": "C:\\Windows\\MEMORY.DMP",
+          "HypervisorDebug": false,
+          "KdType": "NET",
+          "KernelDebug": true,
+          "LiveKdReady": true,
+          "LocalDumps": {
+            "vmcompute.exe": {
+              "DumpCount": 10,
+              "DumpFolder": "C:\\CrashDumps",
+              "DumpType": 2
+            },
+            "vmms.exe": {
+              "DumpCount": 10,
+              "DumpFolder": "C:\\CrashDumps",
+              "DumpType": 2
+            },
+            "vmwp.exe": {
+              "DumpCount": 10,
+              "DumpFolder": "C:\\CrashDumps",
+              "DumpType": 2
+            }
+          },
+          "PageFileMB": 14336,
+          "PageHeap": {
+            "vmcompute.exe": {
+              "GlobalFlag": 33554432,
+              "PageHeapFlags": 3
+            },
+            "vmms.exe": {
+              "GlobalFlag": 33554432,
+              "PageHeapFlags": 3
+            },
+            "vmwp.exe": {
+              "GlobalFlag": 33554432,
+              "PageHeapFlags": 3
+            }
+          },
+          "ProcDumpReady": true,
+          "TTDReady": true,
+          "VerifierDrivers": [
+            "vmswitch.sys",
+            "storvsp.sys",
+            "vmbus.sys",
+            "vmbusr.sys",
+            "HyperVideo.sys",
+            "vid.sys",
+            "vpcivsp.sys",
+            "hvsocket.sys"
+          ]
+        },
+        "raw": "{\r\n    \"ComputerName\":  \"HVLAB-L1\",\r\n    \"CurrentBuild\":  \"26100.34034\",\r\n    \"BuildLabEx\":  \"26100.34029.amd64fre.lt_release_svc_prod1.261204-2004\",\r\n    \"KernelDebug\":  true,\r...",
+        "reboot_required": false,
+        "truncated": true,
+        "ts": "2026-12-30T10:52:58.913Z"
+      }
+    },
+    {
+      "name": "env_ensure",
+      "ok": true,
+      "elapsed_ms": 33,
+      "detail": {
+        "actual_state": {
+          "backend": "ssh",
+          "pageheap": {
+            "exe": "vmwp.exe",
+            "global_flag": "0x2000000",
+            "on": true,
+            "pageheap_flags": 3,
+            "targets": {
+              "vmcompute.exe": {
+                "global_flag": "0x2000000",
+                "on": true,
+                "pageheap_flags": 3
+              },
+              "vmms.exe": {
+                "global_flag": "0x2000000",
+                "on": true,
+                "pageheap_flags": 3
+              },
+              "vmwp.exe": {
+                "global_flag": "0x2000000",
+                "on": true,
+                "pageheap_flags": 3
+              }
+            }
+          },
+          "profile": "both",
+          "verifier": {
+            "drivers": [
+              "vmswitch.sys",
+              "storvsp.sys",
+              "vmbus.sys",
+              "vmbusr.sys",
+              "HyperVideo.sys",
+              "vid.sys",
+              "vpcivsp.sys",
+              "hvsocket.sys"
+            ],
+            "flags": "0x1",
+            "on": true,
+            "special_pool": true
+          }
+        },
+        "ok": true,
+        "resource": "sensitivity-status"
+      }
+    },
+    {
+      "name": "env_prune",
+      "ok": true,
+      "elapsed_ms": 118,
+      "detail": {
+        "dry_run": true,
+        "freed_bytes": 38024802,
+        "mux_cleaned": 0,
+        "ok": true,
+        "pruned_count": 14,
+        "roots": {
+          "collect": {
+            "freed_bytes": 0,
+            "kept_count": 7,
+            "removed_count": 0,
+            "scanned": 7
+          },
+          "jobs": {
+            "freed_bytes": 3396164,
+            "kept_count": 36,
+            "removed_count": 12,
+            "scanned": 48
+          },
+          "probes": {
+            "freed_bytes": 21246632,
+            "kept_count": 5,
+            "removed_count": 85,
+            "scanned": 90
+          },
+          "runs": {
+            "freed_bytes": 13382006,
+            "kept_count": 20,
+            "removed_count": 13,
+            "scanned": 33
+          }
+        }
+      }
+    },
+    {
+      "name": "live_campaign_vtpm_5",
+      "ok": true,
+      "elapsed_ms": 5151,
+      "detail": {
+        "artifacts": {
+          "evidence": "runs/vtpm-live-01/job-20261230T105259Z-a81394",
+          "summary": "jobs/job-20261230T105259Z-a81394/summary.json"
+        },
+        "budget_stop": null,
+        "campaign": "vtpm-live-01",
+        "cases_done": 5,
+        "cases_total": 5,
+        "controls": {
+          "negative": "pass",
+          "positive": "pass",
+          "probe": "pass"
+        },
+        "engine": "hypothesis",
+        "error": null,
+        "fact_draft": "vtpm-live-01 5/5 cases, verdicts {'inconclusive': 1, 'negative': 4}, new_signals 0, recoveries 0, job job-20261230T105259Z-a81394, evidence runs/vtpm-live-01/job-20261230T105259Z-a81394, summary_sha256 a3e899ef8fd26f0a",
+        "job_id": "job-20261230T105259Z-a81394",
+        "metrics": {
+          "cases": 5,
+          "cases_per_min": 59.713,
+          "inconclusive_rate": 0.2,
+          "recoveries": 0,
+          "recovery_s": 0.0,
+          "wall_s": 5.024
+        },
+        "new_signals": [],
+        "next": "record fact; check hypothesis refutation condition",
+        "novelty": {
+          "archived": 0,
+          "new_keys": 1,
+          "quarantined": 0
+        },
+        "ok": true,
+        "repro_jobs": [],
+        "repro_results": [],
+        "sensitivity": {
+          "actual": "both",
+          "changed": false,
+          "match": true,
+          "requested": "both"
+        },
+        "state": "done",
+        "verdicts": {
+          "inconclusive": 1,
+          "negative": 4
+        }
+      }
+    },
+    {
+      "name": "triage_probe_artifact",
+      "ok": true,
+      "elapsed_ms": 431,
+      "detail": {
+        "action": "triage",
+        "case_dir": "<HARNESS_ROOT>/runs/_probes/probe-20261230T105150Z-4772e1",
+        "cdb_available": true,
+        "cdb_excerpt": null,
+        "cdb_mode": "wsl_win_ps",
+        "dumps": {},
+        "known": null,
+        "new_signal": null,
+        "ok": true,
+        "signature": null,
+        "signature_v1": null,
+        "triage_written": "<HARNESS_ROOT>/runs/_probes/probe-20261230T105150Z-4772e1/triage.json",
+        "verdict": "ok"
+      }
+    },
+    {
+      "name": "shared_l1_pool_singleton",
+      "ok": true,
+      "elapsed_ms": 0,
+      "detail": {
+        "cached_backends": 3,
+        "shared_l1_sessions": 1,
+        "hits": 34,
+        "misses": 3,
+        "idle_ttl_s": 300.0
+      }
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "name": "0002_efi_capabilities",
+  "params": {
+    "limit": 64,
+    "op": "efi_capabilities"
+  }
+}

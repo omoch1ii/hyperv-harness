@@ -1,0 +1,15 @@
+name: hvcall
+module: assets/l2/hvcall_fuzz.ko
+module_name: hvcall_fuzz
+schema: schemas/hvcall.yaml
+corpus: corpus/hvcall/baseline
+controls:
+  positive: corpus/hvcall/baseline/0002_get_partition_id.json
+  negative: corpus/hvcall/controls/negative.json
+  probe_field: code
+cleanup: param_reset
+resources: [channel]
+verifier_drivers: [vid.sys, vmbus.sys]
+l2:
+  settle_s: 0.2
+  status_keys: [last_status, last_ctrl, last_in_gpa, last_out_gpa, last_out, last_in, last_status_name, reps_completed, last_out_hash, last_out_nonzero]

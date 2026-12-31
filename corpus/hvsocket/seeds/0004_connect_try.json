@@ -1,0 +1,9 @@
+{
+  "name": "0004_connect_try",
+  "params": {
+    "cid": 2,
+    "op": "connect_try",
+    "port": 305419896,
+    "timeout_ms": 100
+  }
+}

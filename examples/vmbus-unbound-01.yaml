@@ -1,0 +1,17 @@
+id: vmbus-unbound-01
+plugin: vmbus_unbound
+target: vmbus_unbound
+hypothesis:
+  target_function: "未バインド VMBus チャネル (AVMA/Activation, RDV) のホスト側 VSP (推定)"
+  pattern: "未サポートチャネルの open/close/reopen と不正パケット長・型境界でホスト側状態を壊す"
+  reachability: "unbound_vmbus_fuzz が AVMA1/AVMA2/RDV デバイスへ bind し、陽性対照の AVMA1 送信で確認"
+  refutation: "全ケース negative かつ新規性ゼロなら仮説を捨てる"
+mutation: {mode: structured, ops: [int_edge, count_len, type_enum, hex_mutate], seed: 1337}
+budget: {cases: 2000, wall_min: 60, recoveries: 5}
+batch: 100
+per_case_timeout_s: 3
+checkpoint: pre-campaign-vmbus-unbound-01
+sensitivity: both
+oracle: {known_signatures: [], collect_dumps: true}
+job: {detach: true, resume: true, summary_max_bytes: 2048}
+recovery: {on_wedge: vmms_restart_resume, on_known_signature: classify_and_continue, on_bugcheck: collect_then_restore}

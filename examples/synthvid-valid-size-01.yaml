@@ -1,0 +1,15 @@
+id: synthvid-valid-size-01
+hypothesis: "H5 Synthvid VSP valid-size field boundary (intent #649)"
+target: synthvid
+harness: {name: synthvid, channel: "{da0a7802-e377-4aac-8e77-0558eb1073f8}", mode: msg}
+grammar: schemas/synthvid.yaml
+seeds: corpus/synthvid/valid-size
+mutation: {mode: structured, ops: [int_edge, len_consistency, count_len, type_enum], seed: 1337}
+cases: 2000
+batch: 200
+per_case_timeout_s: 3
+checkpoint: pre-campaign-synthvid-01
+sensitivity: both
+oracle: {known_signatures: [synthvid-wedge-msg0-size8], collect_dumps: true}
+job: {detach: true, resume: true, summary_max_bytes: 2048}
+recovery: {on_wedge: vmms_restart_resume, on_known_signature: classify_and_continue, on_bugcheck: collect_then_restore}

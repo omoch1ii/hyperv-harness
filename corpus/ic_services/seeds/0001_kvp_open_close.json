@@ -1,0 +1,8 @@
+{
+  "name": "0001_kvp_open_close",
+  "params": {
+    "msg_op": 100,
+    "op": "open_close",
+    "service": "kvp"
+  }
+}

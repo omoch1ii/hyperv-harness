@@ -1,0 +1,10 @@
+{
+  "name": "0002_capabilities_report",
+  "params": {
+    "msg_type": 3,
+    "caps": 31,
+    "min_page_cnt": 0,
+    "max_page_number": 18446744073709551615,
+    "trans_id": 2
+  }
+}

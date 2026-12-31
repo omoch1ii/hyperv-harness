@@ -1,0 +1,7 @@
+{
+  "name": "0008_resolution_request",
+  "params": {
+    "msg_type": 13,
+    "res_max_count": 64
+  }
+}

@@ -1,0 +1,20 @@
+id: vtpm-live-01
+plugin: uefi_vtpm
+target: uefi_vtpm
+guest: l2-vtpm
+checkpoint: ready-vtpm-20261230
+hypothesis:
+  pattern: "vTPM 2.0 command boundary validation on HVLab-L2-vTPM (SecureBoot On + /dev/tpm0)"
+  reachability: "guest root -> /dev/tpm0 -> host vTPM VSP"
+mutation:
+  mode: structured
+  seed: 20261230
+cases: 200
+batch: 50
+per_case_timeout_s: 3
+sensitivity: both
+oracle:
+  collect_dumps: true
+recovery:
+  on_wedge: vmms_restart_resume
+  on_bugcheck: collect_then_restore

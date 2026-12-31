@@ -1,0 +1,9 @@
+{
+  "name": "0005_lifecycle",
+  "params": {
+    "cid": 4294967295,
+    "op": "lifecycle",
+    "port": 305419896,
+    "repeat": 2
+  }
+}

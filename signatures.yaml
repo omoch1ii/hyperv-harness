@@ -1,0 +1,41 @@
+# Known-signal registry (Slice 3 signature v1).
+# Legacy synthvid-wedge-* names stay as the human-readable signature;
+# signature_v1 is the kind|module+offset|top3frames|host_impact hash.
+# Entries migrated from real-lab observations on 2026-12-29
+# (baseline-20261229.md). Registering a signature here makes it
+# known: it is classified and the campaign continues, and it no
+# longer counts as a new signal. Same signature does not prove the
+# same defect; grouping is coarse by design.
+signatures:
+  - signature: synthvid-wedge-msg0-size8
+    kind: host_wedge
+    description: "msg_type=0 declared_size=8 wire_len=16; long-known synthvid wedge"
+    first_seen: "2026-12-29"
+  - signature: synthvid-wedge-msg1-decl0-wire0
+    kind: host_wedge
+    description: "msg_type=1 declared_size=0 wire_len=0; baseline 2026-12-29, single-case repro ~4%"
+    first_seen: "2026-12-29"
+  - signature: synthvid-wedge-msg13-decl0-wire0
+    kind: host_wedge
+    description: "msg_type=13 declared_size=0 wire_len=0; baseline 2026-12-29"
+    first_seen: "2026-12-29"
+  - signature: synthvid-wedge-msg8-decl1-wire65535
+    kind: host_wedge
+    description: "msg_type=8 declared_size=1 wire_len=65535; baseline r2 2026-12-29"
+    first_seen: "2026-12-29"
+  - signature: synthvid-wedge-msg8-decl0-wire0
+    kind: host_wedge
+    description: "msg_type=8 declared_size=0 wire_len=0; baseline r2 2026-12-29"
+    first_seen: "2026-12-29"
+  - signature: synthvid-wedge-msg3-decl0-wire0
+    kind: host_wedge
+    description: "msg_type=3 declared_size=0 wire_len=0; observed 2026-12-29 and 2026-12-30 smoke"
+    first_seen: "2026-12-29"
+  - signature: synthvid-wedge-msg5-decl16-wire24
+    kind: host_wedge
+    description: "msg_type=5 declared_size=16 wire_len=24; observed 2026-12-29 wedge debug pilot"
+    first_seen: "2026-12-29"
+  - signature: synthvid-wedge-msg10-decl15-wire31
+    kind: host_wedge
+    description: "msg_type=10 declared_size=15 wire_len=31; observed 2026-12-29 adaptive verify"
+    first_seen: "2026-12-29"

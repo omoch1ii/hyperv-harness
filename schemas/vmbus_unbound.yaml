@@ -1,0 +1,49 @@
+# Hyper-V unbound VMBus client channel campaign schema (AVMA1/AVMA2/RDV).
+# Field names match /sys/module/unbound_vmbus_fuzz/parameters/*.
+target: vmbus_unbound
+module: unbound_vmbus_fuzz
+description: "Unbound VMBus AVMA/Activation and RDV channels: open/close/reopen and crafted packet boundaries"
+resources: [channel, unbound_guid]
+defaults:
+  class_sel: 7
+  trigger_op: 1
+  hdr_words: 0
+  hdr0: 0
+  hdr1: 0
+  hdr2: 0
+  hdr3: 0
+  payload_len: 0
+  payload_hex: ""
+  fill_byte: 0
+  wire_len_override: 0
+  repeats: 1
+  interval_ms: 0
+  send_flags: 0
+  pkt_type: 6
+fields:
+  class_sel: {kind: enum, values: [0, 1, 2, 3, 4, 5, 6, 7]}
+  trigger_op: {kind: enum, values: [1, 2, 3, 4, 5, 6]}
+  hdr_words: {kind: uint, boundary: [0, 1, 2, 3, 4, 5, 8]}
+  hdr0: {kind: uint, boundary: [0, 1, 2, 0x10, 0x1f, 0xffff, 0x10000, 0x4000, 0xffffffff]}
+  hdr1: {kind: uint, boundary: [0, 1, 2, 0x10, 0x1f, 0xffff, 0x10000, 0x4000, 0x100000, 0xffffffff]}
+  hdr2: {kind: uint, boundary: [0, 1, 2, 0x10, 0xffff, 0x4000, 0xffffffff]}
+  hdr3: {kind: uint, boundary: [0, 1, 2, 0x10, 0xffff, 0x4000, 0xffffffff]}
+  payload_len: {kind: uint, boundary: [0, 1, 2, 4, 8, 16, 32, 64, 256, 1024, 4080, 4096]}
+  payload_hex: {kind: hex, lengths: [0, 1, 2, 4, 8, 16, 32, 64, 256, 1024]}
+  fill_byte: {kind: enum, values: [0, 0x41, 0x7f, 0x80, 0xff]}
+  wire_len_override: {kind: uint, boundary: [0, 1, 2, 4, 7, 8, 9, 16, 64, 4096, 8192, 8193, 0xffffffff]}
+  repeats: {kind: uint, boundary: [0, 1, 2, 4, 8, 16]}
+  interval_ms: {kind: uint, boundary: [0, 1, 5, 20, 100]}
+  send_flags: {kind: uint, boundary: [0, 1, 2, 3, 0xffffffff]}
+  pkt_type: {kind: enum, values: [0, 1, 4, 5, 6, 7, 8, 9, 11, 12, 13]}
+active_fields:
+  common: [class_sel, trigger_op, hdr_words, hdr0, hdr1, hdr2, hdr3,
+           payload_len, payload_hex, fill_byte, wire_len_override,
+           repeats, interval_ms, send_flags, pkt_type]
+mutation_ops:
+  int_edge: [hdr_words, hdr0, hdr1, hdr2, hdr3, payload_len, fill_byte,
+             wire_len_override, repeats, interval_ms, send_flags]
+  int_arith: [payload_len, wire_len_override, repeats, interval_ms, hdr0, hdr1]
+  count_len: [hdr_words, payload_len, wire_len_override, repeats]
+  type_enum: [class_sel, trigger_op, pkt_type, fill_byte]
+  hex_mutate: [payload_hex]

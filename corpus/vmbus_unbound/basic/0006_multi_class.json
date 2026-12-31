@@ -1,0 +1,13 @@
+{
+  "name": "0006_multi_class",
+  "params": {
+    "class_sel": 7,
+    "trigger_op": 1,
+    "hdr_words": 2,
+    "hdr0": 1,
+    "hdr1": 0,
+    "payload_len": 8,
+    "fill_byte": 65,
+    "pkt_type": 6
+  }
+}

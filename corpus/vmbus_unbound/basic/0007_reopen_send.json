@@ -1,0 +1,13 @@
+{
+  "name": "0007_reopen_send",
+  "params": {
+    "class_sel": 1,
+    "trigger_op": 6,
+    "hdr_words": 2,
+    "hdr0": 1,
+    "hdr1": 0,
+    "payload_len": 4,
+    "payload_hex": "41424344",
+    "pkt_type": 6
+  }
+}

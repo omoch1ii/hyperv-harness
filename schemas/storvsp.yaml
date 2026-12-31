@@ -1,0 +1,168 @@
+target: storvsp
+module: storvsp
+description: StorVSP / hv_storvsc read-only SG_IO SCSI CDB boundary campaign
+resources:
+- channel
+- scsi_request
+- sg_io
+defaults:
+  mode: sg
+  command: inquiry
+  dev: /dev/sda
+  scratch_dev: ''
+  write_hex: ''
+  uio_dev: auto
+  raw_hex: ''
+  child_relid: 16
+  mon_id: 2
+  trans_id: 20481
+  evpd: 0
+  page: 0
+  alloc_len: 36
+  dxfer_len: 0
+  lba: 0
+  timeout_ms: 2000
+  mx_sb_len: 32
+fields:
+  mode:
+    kind: enum
+    values:
+    - sg
+    - write_boundary
+    - raw_vmbus
+  command:
+    kind: enum
+    values:
+    - tur
+    - inquiry
+    - readcap10
+    - readcap16
+    - reqsense
+    - modesense6
+    - reportluns
+    - write10
+    - write_same10
+    - unmap
+    - mode_select
+    - start_stop
+    - sync_cache
+    - format
+    - verify10
+  dev:
+    kind: enum
+    values:
+    - /dev/sda
+  scratch_dev:
+    kind: enum
+    values:
+    - ''
+    - /dev/sdb
+  write_hex:
+    kind: hex
+    lengths: [0, 1, 8, 512, 4096]
+  raw_hex:
+    kind: hex
+    lengths: [0, 4, 16, 64, 4096]
+  uio_dev:
+    kind: string
+  child_relid:
+    kind: uint
+    boundary: [0, 16, 255]
+  mon_id:
+    kind: uint
+    boundary: [0, 2, 255]
+  trans_id:
+    kind: uint
+    boundary: [0, 1, 20481, 4294967295]
+  evpd:
+    kind: enum
+    values:
+    - 0
+    - 1
+  page:
+    kind: uint
+    boundary:
+    - 0
+    - 1
+    - 128
+    - 131
+    - 137
+    - 255
+  alloc_len:
+    kind: uint
+    boundary:
+    - 0
+    - 1
+    - 36
+    - 64
+    - 255
+    - 256
+    - 4096
+    - 65535
+    - 1048576
+  dxfer_len:
+    kind: uint
+    boundary:
+    - 0
+    - 1
+    - 36
+    - 64
+    - 256
+    - 4096
+    - 1048576
+  lba:
+    kind: uint
+    boundary:
+    - 0
+    - 1
+    - 65535
+    - 4294967295
+  timeout_ms:
+    kind: uint
+    boundary:
+    - 0
+    - 1
+    - 100
+    - 2000
+    - 10000
+  mx_sb_len:
+    kind: uint
+    boundary:
+    - 0
+    - 1
+    - 32
+    - 255
+active_fields:
+  common:
+  - mode
+  - command
+  - dev
+  - evpd
+  - page
+  - alloc_len
+  - dxfer_len
+  - lba
+  - timeout_ms
+  - mx_sb_len
+mutation_ops:
+  int_edge:
+  - evpd
+  - page
+  - alloc_len
+  - dxfer_len
+  - lba
+  - timeout_ms
+  - mx_sb_len
+  int_arith:
+  - alloc_len
+  - dxfer_len
+  - lba
+  - timeout_ms
+  - mx_sb_len
+  count_len:
+  - alloc_len
+  - dxfer_len
+  - mx_sb_len
+  type_enum:
+  - command
+  - evpd

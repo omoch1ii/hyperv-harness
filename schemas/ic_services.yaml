@@ -1,0 +1,91 @@
+target: ic_services
+module: ic_services
+description: Hyper-V integrated components KVP/VSS device boundary campaign
+resources:
+- channel
+- kvp
+- vss
+defaults:
+  service: kvp
+  op: open_close
+  msg_op: 100
+  payload_len: 0
+  payload_hex: ''
+  timeout_ms: 200
+fields:
+  service:
+    kind: enum
+    values:
+    - kvp
+    - vss
+  op:
+    kind: enum
+    values:
+    - open_close
+    - kvp_write
+    - vss_write
+  msg_op:
+    kind: uint
+    boundary:
+    - 0
+    - 1
+    - 100
+    - 101
+    - 129
+    - 255
+  payload_len:
+    kind: uint
+    boundary:
+    - 0
+    - 1
+    - 4
+    - 12
+    - 16
+    - 64
+    - 1024
+    - 7432
+    - 8192
+    - 65536
+  payload_hex:
+    kind: hex
+    lengths:
+    - 0
+    - 1
+    - 4
+    - 8
+    - 16
+    - 64
+    - 256
+  timeout_ms:
+    kind: uint
+    boundary:
+    - 0
+    - 1
+    - 50
+    - 200
+    - 1000
+    - 10000
+active_fields:
+  common:
+  - service
+  - op
+  - msg_op
+  - payload_len
+  - payload_hex
+  - timeout_ms
+mutation_ops:
+  int_edge:
+  - msg_op
+  - payload_len
+  - timeout_ms
+  int_arith:
+  - msg_op
+  - payload_len
+  - timeout_ms
+  count_len:
+  - payload_len
+  type_enum:
+  - service
+  - op
+  hex_mutate:
+  - payload_hex

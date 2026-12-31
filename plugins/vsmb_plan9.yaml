@@ -1,0 +1,33 @@
+name: vsmb_plan9
+module: assets/l2/vsmb_plan9.py
+module_name: vsmb_plan9
+schema: schemas/vsmb_plan9.yaml
+corpus: corpus/vsmb_plan9/seeds
+controls:
+  positive: corpus/vsmb_plan9/seeds/0001_capabilities.json
+  negative: corpus/vsmb_plan9/controls/negative.json
+  probe_field: limit
+cleanup: read_only
+resources:
+- channel
+- share
+- mount
+verifier_drivers: []
+pageheap_exes:
+- vmwp.exe
+l2:
+  runner: python
+  settle_s: 0.0
+  opened_param: opened
+  status_keys:
+  - opened
+  - op
+  - mount_count
+  - mount_path
+  - rel_path
+  - max_bytes
+  - max_entries
+  - limit
+  - entry_count
+  - size
+  - errno

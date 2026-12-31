@@ -1,0 +1,13 @@
+{
+  "name": "0002_avma2_basic",
+  "params": {
+    "class_sel": 2,
+    "trigger_op": 1,
+    "hdr_words": 2,
+    "hdr0": 1,
+    "hdr1": 0,
+    "payload_len": 4,
+    "payload_hex": "41424344",
+    "pkt_type": 6
+  }
+}

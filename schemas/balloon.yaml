@@ -1,0 +1,88 @@
+# Hyper-V Dynamic Memory (DM) protocol 2.0 per-case module parameters
+# (hv_balloon_fuzz.ko, L2 kernel 6.8). Field names match
+# /sys/module/hv_balloon_fuzz/parameters/*.
+target: balloon
+module: hv_balloon_fuzz
+description: "Dynamic Memory VMBus guest->host header/payload/PFN-range boundary campaign"
+resources: [channel, dm]
+defaults:
+  msg_type: 1
+  declared_size: 0
+  wire_len: 0
+  payload_len: 0
+  payload_hex: ""
+  trans_id: 0
+  send_flags: 0
+  dm_version: 0x00020000
+  is_last_attempt: 0
+  caps: 0x1f
+  min_page_cnt: 0
+  max_page_number: 0xffffffffffffffff
+  st_num_avail: 0
+  st_num_committed: 0
+  st_page_file_size: 0
+  st_zero_free: 0
+  st_page_file_writes: 0
+  st_io_diff: 0
+  br_reservedz: 0
+  br_more_pages: 0
+  range_count: 0
+  range_start: 0
+  range_page_cnt: 1
+  range_stride: 0
+  range_pattern: 0
+  ha_page_count: 0
+  ha_result: 1
+fields:
+  msg_type: {kind: uint, boundary: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 0xffff]}
+  declared_size: {kind: uint, boundary: [0, 1, 7, 8, 9, 15, 16, 17, 32, 64, 256, 4096, 65535, 0xffffffff]}
+  wire_len: {kind: uint, boundary: [0, 1, 7, 8, 9, 15, 16, 17, 32, 64, 256, 4096, 8192, 8193, 0xffffffff]}
+  payload_len: {kind: uint, boundary: [0, 1, 4, 8, 12, 16, 24, 32, 64, 256, 4088, 4090, 4096]}
+  payload_hex: {kind: hex, lengths: [0, 1, 2, 4, 8, 16, 32, 64, 256]}
+  trans_id: {kind: uint, boundary: [0, 1, 2, 3, 0xffffffff]}
+  send_flags: {kind: uint, boundary: [0, 1, 2, 3, 0xffffffff]}
+  dm_version: {kind: uint, boundary: [0, 3, 0x00010000, 0x00020000, 0xffffffff]}
+  is_last_attempt: {kind: uint, boundary: [0, 1, 2, 0xffffffff]}
+  caps: {kind: uint64, boundary: [0, 1, 0x1f, 0xffffffff, 0xffffffffffffffff]}
+  min_page_cnt: {kind: uint64, boundary: [0, 1, 2, 0xffffffff, 0xffffffffffffffff]}
+  max_page_number: {kind: uint64, boundary: [0, 1, 2, 0xffffffff, 0xffffffffffffffff]}
+  st_num_avail: {kind: uint64, boundary: [0, 1, 0xffff, 0xffffffff, 0xffffffffffffffff]}
+  st_num_committed: {kind: uint64, boundary: [0, 1, 0xffff, 0xffffffff, 0xffffffffffffffff]}
+  st_page_file_size: {kind: uint64, boundary: [0, 1, 0xffff, 0xffffffff, 0xffffffffffffffff]}
+  st_zero_free: {kind: uint64, boundary: [0, 1, 0xffff, 0xffffffff, 0xffffffffffffffff]}
+  st_page_file_writes: {kind: uint, boundary: [0, 1, 0xffff, 0xffffffff]}
+  st_io_diff: {kind: uint, boundary: [0, 1, 0xffff, 0xffffffff]}
+  br_reservedz: {kind: uint, boundary: [0, 1, 2, 0xffffffff]}
+  br_more_pages: {kind: uint, boundary: [0, 1, 2, 0xffffffff]}
+  range_count: {kind: uint, boundary: [0, 1, 2, 8, 63, 64, 65, 511, 512, 0xffffffff]}
+  range_start: {kind: uint64, boundary: [0, 1, 2, 0xffffffffff, 0x10000000000, 0xffffffffffffffff]}
+  range_page_cnt: {kind: uint, boundary: [0, 1, 2, 0xffffff, 0x1000000, 0xffffffff]}
+  range_stride: {kind: uint, boundary: [0, 1, 2, 0xffffffff]}
+  range_pattern: {kind: enum, values: [0, 1, 2]}
+  ha_page_count: {kind: uint, boundary: [0, 1, 2, 0xffff, 0xffffffff]}
+  ha_result: {kind: uint, boundary: [0, 1, 2, 0xffffffff]}
+active_fields:
+  common: [msg_type, declared_size, wire_len, payload_len, payload_hex, trans_id, send_flags]
+  overrides:
+    - when: {payload_hex: {non_empty: true}}
+      fields: [msg_type, declared_size, wire_len, payload_len, payload_hex, trans_id, send_flags]
+  by_field:
+    msg_type:
+      1: [dm_version, is_last_attempt]
+      2: [dm_version]
+      3: [caps, min_page_cnt, max_page_number]
+      5: [st_num_avail, st_num_committed, st_page_file_size, st_zero_free, st_page_file_writes, st_io_diff]
+      7: [br_reservedz, br_more_pages, range_count, range_start, range_page_cnt, range_stride, range_pattern]
+      11: [ha_page_count, ha_result]
+mutation_ops:
+  int_edge: [declared_size, wire_len, payload_len, trans_id, send_flags, dm_version, is_last_attempt,
+             caps, min_page_cnt, max_page_number, st_num_avail, st_num_committed,
+             st_page_file_size, st_zero_free, st_page_file_writes, st_io_diff,
+             br_reservedz, br_more_pages, range_count, range_start, range_page_cnt,
+             range_stride, range_pattern, ha_page_count, ha_result]
+  int_arith: [declared_size, wire_len, payload_len, range_count, range_start, range_page_cnt,
+              range_stride, caps, min_page_cnt, max_page_number, trans_id]
+  len_consistency: {declared: declared_size, wire: wire_len}
+  count_len: [range_count, range_page_cnt, payload_len, wire_len, declared_size, ha_page_count]
+  type_enum: [msg_type, range_pattern, br_more_pages, br_reservedz, is_last_attempt]
+  hex_mutate: [payload_hex]

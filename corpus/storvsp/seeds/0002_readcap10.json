@@ -1,0 +1,6 @@
+{
+  "name": "0002_readcap10",
+  "params": {
+    "command": "readcap10"
+  }
+}

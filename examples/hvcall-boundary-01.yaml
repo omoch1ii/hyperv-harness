@@ -1,0 +1,15 @@
+id: hvcall-boundary-01
+hypothesis: "H2 hypercall code/control/GPA boundary (intent #663)"
+target: hvcall
+harness: {name: hvcall, mode: call}
+grammar: schemas/hvcall.yaml
+seeds: corpus/hvcall/baseline
+mutation: {mode: structured, ops: [int_edge, count_len, type_enum, gpa_dup_overlap], seed: 20261229}
+cases: 1000
+batch: 100
+per_case_timeout_s: 3
+checkpoint: pre-campaign-hvcall-01
+sensitivity: both
+oracle: {known_signatures: [], collect_dumps: true}
+job: {detach: true, resume: true, summary_max_bytes: 2048}
+recovery: {on_wedge: vmms_restart_resume, on_known_signature: classify_and_continue, on_bugcheck: collect_then_restore}

@@ -1,0 +1,34 @@
+name: vpcivsp
+module: assets/l2/vpcivsp.py
+module_name: vpcivsp
+schema: schemas/vpcivsp.yaml
+corpus: corpus/vpcivsp/seeds
+controls:
+  positive: corpus/vpcivsp/seeds/0001_capabilities.json
+  negative: corpus/vpcivsp/controls/negative.json
+  probe_field: limit
+cleanup: read_only
+resources:
+- channel
+- pci_config
+- vpci
+verifier_drivers:
+- vpcivsp.sys
+l2:
+  runner: python
+  settle_s: 0.0
+  opened_param: opened
+  status_keys:
+  - opened
+  - op
+  - vpci_channels
+  - pci_count
+  - pci_dev
+  - uio_count
+  - offset
+  - length
+  - limit
+  - config_hex
+  - resource_count
+  - reply_count
+  - consumed

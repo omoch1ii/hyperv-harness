@@ -1,0 +1,1 @@
+{"name": "negative_invalid_op", "params": {"op": "invalid_op", "_expect_reject": true}}

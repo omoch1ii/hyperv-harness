@@ -1,0 +1,14 @@
+{
+  "name": "0004_balloon_response",
+  "params": {
+    "msg_type": 7,
+    "br_reservedz": 0,
+    "br_more_pages": 0,
+    "range_count": 1,
+    "range_start": 256,
+    "range_page_cnt": 1,
+    "range_stride": 1,
+    "range_pattern": 0,
+    "trans_id": 4
+  }
+}

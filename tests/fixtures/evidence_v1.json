@@ -1,0 +1,82 @@
+{
+  "files": {
+    "archive-manifest.json": "{\"schema_version\":1,\"archive_id\":\"sample-v1\",\"files\":[{\"path\":\"entry.jsonl\",\"owner\":{\"job_id\":\"job-7\",\"case_index\":4,\"attempt_id\":\"first\"},\"sha256\":\"56d267648c2e5606fcb82c2015ba569e1264965f0e44c8b7ff9dffbc21fb7dd1\"}]}\n",
+    "entry.jsonl": "{\"job_id\":\"job-7\",\"case_index\":4,\"attempt_id\":\"first\",\"note\":\"監査\"}\n"
+  },
+  "snapshot_sha256": "ecbb3c2f74617f6eda7c874280671aaaee8f2e1da14199227f78494de72e8c7d",
+  "report": {
+    "completeness": "complete",
+    "counts": {
+      "attribution": {
+        "linked": 1
+      },
+      "diagnostics": 0,
+      "distinct_content": 1,
+      "duplicate_content_groups": 0,
+      "files": 1,
+      "missing_files": 0,
+      "readable_files": 1,
+      "records": 1,
+      "unlisted_files": 0,
+      "unreadable_files": 0
+    },
+    "diagnostics": [],
+    "files": [
+      {
+        "expected_owner": {
+          "attempt_id": "first",
+          "case_index": 4,
+          "job_id": "job-7"
+        },
+        "format": "jsonl",
+        "integrity": "verified",
+        "path": "entry.jsonl",
+        "records": [
+          {
+            "attribution": "linked",
+            "byte_length": 71,
+            "byte_offset": 0,
+            "line": 1,
+            "reported_owner": {
+              "attempt_id": "first",
+              "case_index": 4,
+              "job_id": "job-7"
+            }
+          }
+        ],
+        "sha256": "56d267648c2e5606fcb82c2015ba569e1264965f0e44c8b7ff9dffbc21fb7dd1",
+        "size": 71
+      }
+    ],
+    "integrity": "verified",
+    "ok": true,
+    "receipt": {
+      "archive_id": "sample-v1",
+      "manifest_sha256": "90a88128c5acdba6eab07c0a5a407ac8b959b634d311c0935e57b652b59cbbdd"
+    },
+    "schema_version": 1
+  },
+  "summary": {
+    "archive_id": "sample-v1",
+    "completeness": "complete",
+    "counts": {
+      "attribution": {
+        "linked": 1
+      },
+      "diagnostics": 0,
+      "distinct_content": 1,
+      "duplicate_content_groups": 0,
+      "files": 1,
+      "missing_files": 0,
+      "readable_files": 1,
+      "records": 1,
+      "unlisted_files": 0,
+      "unreadable_files": 0
+    },
+    "diagnostics": [],
+    "diagnostics_shown": 0,
+    "integrity": "verified",
+    "ok": true,
+    "truncated": true
+  }
+}

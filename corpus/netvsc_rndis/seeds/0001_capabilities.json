@@ -1,0 +1,8 @@
+{
+  "name": "0001_capabilities",
+  "params": {
+    "iface": "auto",
+    "op": "capabilities",
+    "send_count": 1
+  }
+}

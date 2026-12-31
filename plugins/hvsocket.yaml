@@ -1,0 +1,35 @@
+name: hvsocket
+module: assets/l2/hvsocket.py
+module_name: hvsocket
+schema: schemas/hvsocket.yaml
+corpus: corpus/hvsocket/seeds
+controls:
+  positive: corpus/hvsocket/seeds/0001_bind.json
+  negative: corpus/hvsocket/controls/negative.json
+  probe_field: port
+cleanup: socket_close
+resources:
+- channel
+- hvsocket
+verifier_drivers:
+- hvsocket.sys
+l2:
+  runner: python
+  settle_s: 0.0
+  opened_param: opened
+  status_keys:
+  - opened
+  - op
+  - family
+  - sock_type
+  - cid
+  - port
+  - backlog
+  - timeout_ms
+  - repeat
+  - buf_size
+  - module_loaded
+  - sockname
+  - connect_rc
+  - state
+  - errno

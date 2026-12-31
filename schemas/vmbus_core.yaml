@@ -1,0 +1,53 @@
+# VMBus core GPADL / ring / lifecycle campaign schema (Phase 2 target).
+# The generic per-case operation stream is consumed by a dedicated L2 harness.
+target: vmbus_core
+module: hvlab_vmbus_core
+description: "VMBus core GPADL/ring-index/lifecycle sequence and race campaign"
+resources: [channel, gpadl, ring]
+defaults:
+  op: "open"
+  gpadl_id: 0
+  gpadl_len: 0
+  read_index: 0
+  write_index: 0
+  msg_len: 0
+  ring_size: 0
+  threads: 1
+  race_mode: 1
+  race_offset: 0
+  race_len: 4
+  race_iters: 1000
+fields:
+  op: {kind: enum, values: [open, close, reset, rescind, relid, send, recv, gpadl_create, gpadl_teardown, gpadl_restore, race]}
+  gpadl_id: {kind: uint, boundary: [0, 1, 2, 0xfffe, 0xffff, 0xffffffff]}
+  gpadl_len: {kind: uint, boundary: [0, 1, 4096, 0x7fffffff, 0x80000000, 0xffffffff]}
+  read_index: {kind: uint, boundary: [0, 1, 2, 0xfffe, 0xffff, 0x10000, 0xffffffff]}
+  write_index: {kind: uint, boundary: [0, 1, 2, 0xfffe, 0xffff, 0x10000, 0xffffffff]}
+  msg_len: {kind: uint, boundary: [0, 1, 8, 16, 4096, 0xffffffff]}
+  ring_size: {kind: uint, boundary: [0, 1, 4096, 0xffffffff]}
+  threads: {kind: uint, boundary: [1, 2, 4, 8, 32]}
+  race_mode: {kind: uint, boundary: [1, 2, 3]}
+  race_offset: {kind: uint, boundary: [0, 2, 4, 8, 64, 4096]}
+  race_len: {kind: uint, boundary: [2, 4, 8]}
+  race_iters: {kind: uint, boundary: [1, 10, 1000, 100000]}
+active_fields:
+  common: [op, threads]
+  by_field:
+    op:
+      open: []
+      close: []
+      reset: []
+      rescind: [gpadl_id]
+      relid: [gpadl_id]
+      send: [msg_len, read_index, write_index, ring_size]
+      recv: [read_index, write_index, ring_size]
+      gpadl_create: [gpadl_len]
+      gpadl_teardown: [gpadl_id]
+      gpadl_restore: [gpadl_id, gpadl_len]
+      race: [threads, race_mode, race_offset, race_len, race_iters, msg_len]
+mutation_ops:
+  int_edge: [gpadl_id, gpadl_len, read_index, write_index, msg_len, ring_size, threads, race_mode, race_offset, race_len, race_iters]
+  int_arith: [gpadl_id, gpadl_len, read_index, write_index, msg_len, ring_size, threads, race_iters]
+  ring_index: [read_index, write_index, ring_size]
+  gpa_dup_overlap: [gpadl_id, gpadl_len]
+  type_enum: [op]

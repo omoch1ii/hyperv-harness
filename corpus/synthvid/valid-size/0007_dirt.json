@@ -1,0 +1,12 @@
+{
+  "name": "0007_dirt",
+  "params": {
+    "dirt_count": 1,
+    "dirt_video_output": 0,
+    "msg_type": 10,
+    "rect_x1": 0,
+    "rect_x2": 100,
+    "rect_y1": 0,
+    "rect_y2": 100
+  }
+}

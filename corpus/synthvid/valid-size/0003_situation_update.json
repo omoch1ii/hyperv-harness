@@ -1,0 +1,11 @@
+{
+  "name": "0003_situation_update",
+  "params": {
+    "msg_type": 5,
+    "situ_active": 1,
+    "situ_depth_bits": 32,
+    "situ_height": 600,
+    "situ_pitch": 3200,
+    "situ_width": 800
+  }
+}

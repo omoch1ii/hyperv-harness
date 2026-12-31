@@ -1,0 +1,11 @@
+{
+  "name": "0009_resolution_response",
+  "params": {
+    "msg_type": 14,
+    "res_count": 0,
+    "res_default_index": 0,
+    "res_height": 768,
+    "res_is_standard": 0,
+    "res_width": 1024
+  }
+}

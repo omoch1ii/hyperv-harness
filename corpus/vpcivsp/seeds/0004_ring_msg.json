@@ -1,0 +1,8 @@
+{
+  "name": "0004_ring_msg",
+  "params": {
+    "op": "vpci_ring_msg",
+    "payload_hex": "00000000",
+    "timeout_ms": 200
+  }
+}

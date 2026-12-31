@@ -1,0 +1,7 @@
+{
+  "name": "0003_efivar_list",
+  "params": {
+    "limit": 64,
+    "op": "efivar_list"
+  }
+}

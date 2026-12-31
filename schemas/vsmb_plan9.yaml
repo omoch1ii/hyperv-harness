@@ -1,0 +1,122 @@
+target: vsmb_plan9
+module: vsmb_plan9
+description: vSMB/Plan9 share mount and channel capability-gated boundary campaign
+resources:
+- channel
+- share
+- mount
+defaults:
+  op: capabilities
+  mount_path: ''
+  rel_path: ''
+  max_bytes: 4096
+  max_entries: 64
+  timeout_ms: 200
+  limit: 32
+  mode: safe
+  fuzz_kind: traversal
+  fuzz_iters: 32
+  allow_disposable: 0
+fields:
+  op:
+    kind: enum
+    values:
+    - capabilities
+    - mount_list
+    - stat_path
+    - readdir
+    - read_file
+    - channel_probe
+    - fuzz_raw
+    - fuzz_traversal
+    - fuzz_symlink_race
+    - fuzz_write_race
+  mount_path:
+    kind: string
+  rel_path:
+    kind: enum
+    values:
+    - ''
+    - .
+    - nonexistent
+  max_bytes:
+    kind: uint
+    boundary:
+    - 0
+    - 1
+    - 64
+    - 4096
+    - 1048576
+  max_entries:
+    kind: uint
+    boundary:
+    - 1
+    - 8
+    - 64
+    - 4096
+  timeout_ms:
+    kind: uint
+    boundary:
+    - 0
+    - 50
+    - 200
+    - 3000
+  limit:
+    kind: uint
+    boundary:
+    - 1
+    - 8
+    - 32
+    - 256
+  mode:
+    kind: enum
+    values:
+    - safe
+    - fuzz_raw
+  fuzz_kind:
+    kind: enum
+    values:
+    - traversal
+    - symlink_race
+    - write_race
+  fuzz_iters:
+    kind: uint
+    boundary:
+    - 1
+    - 8
+    - 32
+    - 256
+  allow_disposable:
+    kind: enum
+    values:
+    - 0
+    - 1
+active_fields:
+  common:
+  - op
+  - mount_path
+  - rel_path
+  - max_bytes
+  - max_entries
+  - timeout_ms
+  - limit
+mutation_ops:
+  int_edge:
+  - max_bytes
+  - max_entries
+  - timeout_ms
+  - limit
+  int_arith:
+  - max_bytes
+  - max_entries
+  - timeout_ms
+  - limit
+  count_len:
+  - max_bytes
+  - max_entries
+  - limit
+  type_enum:
+  - op
+  - rel_path
+  - mode
+  - fuzz_kind

@@ -1,0 +1,1 @@
+{"name": "negative_uint_param", "params": {"code": -1, "_expect_reject": true}}

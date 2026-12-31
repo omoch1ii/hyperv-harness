@@ -1,0 +1,9 @@
+{
+  "name": "0006_hot_add_response",
+  "params": {
+    "msg_type": 11,
+    "ha_page_count": 1,
+    "ha_result": 1,
+    "trans_id": 6
+  }
+}

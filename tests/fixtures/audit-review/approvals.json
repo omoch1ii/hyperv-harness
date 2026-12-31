@@ -1,0 +1,12 @@
+{
+  "approvals": [
+    {
+      "approval_id": "a1",
+      "request_id": "r1",
+      "actor": "reviewer",
+      "target": "report-1",
+      "action": "archive",
+      "impact": "change"
+    }
+  ]
+}

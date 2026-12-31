@@ -1,0 +1,10 @@
+{
+  "name": "0004_pointer_position",
+  "params": {
+    "msg_type": 7,
+    "ptr_image_x": 0,
+    "ptr_image_y": 0,
+    "ptr_is_visible": 1,
+    "ptr_video_output": 0
+  }
+}

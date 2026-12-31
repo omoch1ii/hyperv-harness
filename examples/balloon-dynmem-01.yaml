@@ -1,0 +1,20 @@
+id: balloon-dynmem-01
+plugin: balloon
+target: balloon
+guest: l2
+checkpoint: ready-fuzz-20261230
+hypothesis:
+  pattern: "Dynamic Memory (hv_balloon) DM protocol 2.0 boundary validation on HVLab-L2 (SecureBoot Off; unsigned hv_balloon_fuzz.ko)"
+  reachability: "guest kernel module -> VMBus DM channel -> host DM VSP"
+mutation:
+  mode: structured
+  seed: 20261230
+cases: 200
+batch: 50
+per_case_timeout_s: 3
+sensitivity: both
+oracle:
+  collect_dumps: true
+recovery:
+  on_wedge: vmms_restart_resume
+  on_bugcheck: collect_then_restore

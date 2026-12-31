@@ -1,0 +1,35 @@
+name: uefi_vtpm
+module: assets/l2/uefi_vtpm.py
+module_name: uefi_vtpm
+schema: schemas/uefi_vtpm.yaml
+corpus: corpus/uefi_vtpm/seeds
+controls:
+  positive: corpus/uefi_vtpm/seeds/0001_efivar_read.json
+  negative: corpus/uefi_vtpm/controls/negative.json
+  probe_field: max_read
+cleanup: read_only
+resources:
+- efivar
+- runtime_service
+- vtpm
+verifier_drivers: []
+pageheap_exes:
+- vmwp.exe
+l2:
+  runner: python
+  settle_s: 0.0
+  opened_param: opened
+  status_keys:
+  - opened
+  - op
+  - efivars
+  - efi_test
+  - tpm_available
+  - var_name
+  - max_read
+  - attr
+  - data_len
+  - data_prefix_hex
+  - ret
+  - efi_status
+  - errno

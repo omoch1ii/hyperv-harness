@@ -1,0 +1,36 @@
+name: netvsc_rndis
+module: assets/l2/netvsc_rndis.py
+module_name: netvsc_rndis
+schema: schemas/netvsc_rndis.yaml
+corpus: corpus/netvsc_rndis/seeds
+controls:
+  positive: corpus/netvsc_rndis/seeds/0001_capabilities.json
+  negative: corpus/netvsc_rndis/controls/negative.json
+  probe_field: send_count
+cleanup: socket_close
+resources:
+- channel
+- netvsc
+- packet_ring
+verifier_drivers:
+- netvsc.sys
+- vmswitch.sys
+l2:
+  runner: python
+  settle_s: 0.0
+  opened_param: opened
+  status_keys:
+  - opened
+  - op
+  - iface
+  - ifaces
+  - uio_count
+  - nvsp_ring_available
+  - frame_kind
+  - payload_len
+  - send_count
+  - bytes_sent
+  - send_errno
+  - frame_len
+  - reply_count
+  - consumed

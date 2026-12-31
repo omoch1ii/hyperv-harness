@@ -1,0 +1,7 @@
+{
+  "name": "0003_stat_root",
+  "params": {
+    "op": "stat_path",
+    "rel_path": ""
+  }
+}

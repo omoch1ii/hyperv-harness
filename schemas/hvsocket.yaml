@@ -1,0 +1,113 @@
+target: hvsocket
+module: hvsocket
+description: Hyper-V socket (hv_sock / AF_VSOCK family 40) lifecycle and connect boundary
+  campaign
+resources:
+- channel
+- hvsocket
+defaults:
+  op: bind
+  sock_type: stream
+  family: 40
+  cid: 2
+  port: 305419896
+  backlog: 1
+  timeout_ms: 100
+  repeat: 1
+  buf_size: 0
+fields:
+  op:
+    kind: enum
+    values:
+    - socket_create
+    - bind
+    - listen
+    - connect_try
+    - lifecycle
+  sock_type:
+    kind: enum
+    values:
+    - stream
+    - seqpacket
+    - dgram
+  family:
+    kind: enum
+    values:
+    - 40
+  cid:
+    kind: uint
+    boundary:
+    - 0
+    - 2
+    - 4294967295
+  port:
+    kind: uint
+    boundary:
+    - 0
+    - 1
+    - 1024
+    - 305419896
+    - 4294967295
+  backlog:
+    kind: uint
+    boundary:
+    - 0
+    - 1
+    - 4
+    - 128
+  timeout_ms:
+    kind: uint
+    boundary:
+    - 0
+    - 1
+    - 50
+    - 100
+    - 1000
+    - 2000
+  repeat:
+    kind: uint
+    boundary:
+    - 1
+    - 2
+    - 4
+    - 16
+  buf_size:
+    kind: uint
+    boundary:
+    - 0
+    - 4096
+    - 65536
+    - 1048576
+active_fields:
+  common:
+  - op
+  - sock_type
+  - family
+  - cid
+  - port
+  - backlog
+  - timeout_ms
+  - repeat
+  - buf_size
+mutation_ops:
+  int_edge:
+  - cid
+  - port
+  - backlog
+  - timeout_ms
+  - repeat
+  - buf_size
+  int_arith:
+  - port
+  - timeout_ms
+  - repeat
+  - buf_size
+  - cid
+  count_len:
+  - repeat
+  - backlog
+  - buf_size
+  type_enum:
+  - op
+  - sock_type
+  - family

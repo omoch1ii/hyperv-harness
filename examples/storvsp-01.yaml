@@ -1,0 +1,34 @@
+id: storvsp-01
+plugin: storvsp
+target: storvsp
+hypothesis:
+  target_function: Hyper-V StorVSP guest/host boundary handling (推定)
+  pattern: StorVSP の境界値・不正長・ライフサイクル操作でホスト側状態を壊す
+  reachability: storvsp プラグインの陽性対照と capability 検出で到達確認
+  refutation: 全ケース negative かつ新規性ゼロなら仮説を捨てる
+mutation:
+  mode: structured
+  ops:
+  - int_edge
+  - count_len
+  - type_enum
+  seed: 1337
+budget:
+  cases: 2000
+  wall_min: 60
+  recoveries: 5
+batch: 100
+per_case_timeout_s: 3
+checkpoint: pre-campaign-storvsp-01
+sensitivity: both
+oracle:
+  known_signatures: []
+  collect_dumps: true
+job:
+  detach: true
+  resume: true
+  summary_max_bytes: 2048
+recovery:
+  on_wedge: vmms_restart_resume
+  on_known_signature: classify_and_continue
+  on_bugcheck: collect_then_restore

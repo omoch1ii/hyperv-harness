@@ -1,0 +1,10 @@
+{
+  "name": "0006_flush_gpa_list",
+  "params": {
+    "code": 176,
+    "fast": 0,
+    "in_hex": "ffffffffffffffff00000000000000000000000000000000",
+    "rep": 1,
+    "repeats": 1
+  }
+}

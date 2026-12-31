@@ -1,0 +1,17 @@
+id: vmbus-core-01
+plugin: vmbus_core
+target: vmbus_core
+hypothesis:
+  target_function: "vmbus.sys GPADL teardown / channel lifecycle (推定)"
+  pattern: "存在しないGPADLハンドルのteardownや異常長GPADLでホスト側状態を壊す"
+  reachability: "synthvidチャネルへbindしたvmbus_core_fuzzから到達、陽性対照で確認"
+  refutation: "全ケースnegativeかつ新規性ゼロなら仮説を捨てる"
+mutation: {mode: structured, ops: [int_edge, ring_index, gpa_dup_overlap, type_enum], seed: 1337}
+budget: {cases: 2000, wall_min: 60, recoveries: 5}
+batch: 100
+per_case_timeout_s: 3
+checkpoint: pre-campaign-vmbus-core-01
+sensitivity: both
+oracle: {known_signatures: [], collect_dumps: true}
+job: {detach: true, resume: true, summary_max_bytes: 2048}
+recovery: {on_wedge: vmms_restart_resume, on_known_signature: classify_and_continue, on_bugcheck: collect_then_restore}

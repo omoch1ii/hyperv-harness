@@ -1,0 +1,34 @@
+name: storvsp
+module: assets/l2/storvsp.py
+module_name: storvsp
+schema: schemas/storvsp.yaml
+corpus: corpus/storvsp/seeds
+controls:
+  positive: corpus/storvsp/seeds/0001_inquiry.json
+  negative: corpus/storvsp/controls/negative.json
+  probe_field: alloc_len
+cleanup: ioctl_close
+resources:
+- channel
+- scsi_request
+- sg_io
+verifier_drivers:
+- storvsp.sys
+- storvsc.sys
+l2:
+  runner: python
+  settle_s: 0.0
+  opened_param: opened
+  status_keys:
+  - opened
+  - device
+  - command
+  - alloc_len
+  - dxfer_len
+  - cdb_hex
+  - status
+  - host_status
+  - driver_status
+  - sb_len_wr
+  - errno
+  - data_prefix_hex

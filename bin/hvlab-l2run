@@ -1,0 +1,2124 @@
+#!/usr/bin/env python3
+"""L2-side batch runner for the Hyper-V black-box harness.
+
+Runs on HVLab-L2 as root. Loads one harness .ko for the batch, applies per-case
+parameters through /sys/module/<module>/parameters, triggers the probe, and
+streams compact JSON results on stdout. Full dmesg is kept under the job
+artifact directory on L2; progress and results are fsynced per case.
+"""
+from __future__ import annotations
+
+import argparse
+import errno
+import fcntl
+import glob
+import hashlib
+import importlib.util
+import io
+import json
+import mmap
+import os
+import selectors
+import struct
+import subprocess
+import sys
+import threading
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+MODULES = {"synthvid": "synthvid_fuzz", "hvcall": "hvcall_fuzz"}
+# Slice 4: when --manifest plugin.json is given, the surface spec in
+# that file (module name/file, unbind driver, insmod params, settle,
+# opened param, status keys) drives setup/teardown/status/cleanup;
+# the harness core holds no per-surface knowledge. Without a
+# manifest, the legacy synthvid/hvcall behaviour below is used.
+SPEC: dict = {}
+
+LEGACY_L2 = {
+    "synthvid": {
+        "unbind_driver": "hyperv_drm",
+        "insmod_params": ["handshake=1", "send_on_probe=0",
+                          "sv_version=0x00050003", "require_instance=1"],
+        "settle_s": 1.0,
+        "opened_param": "opened",
+        "status_keys": ["opened", "rx_count", "last_rx_len",
+                        "last_rx_type", "sent_count", "last_send_ret",
+                        "recv_len", "reply_msg_type", "reply_status", "reply_head_hex"],
+    },
+    "hvcall": {
+        "unbind_driver": None,
+        "insmod_params": [],
+        "settle_s": 0.2,
+        "opened_param": None,
+        "status_keys": ["last_status", "last_ctrl", "last_in_gpa",
+                        "last_out_gpa", "last_out", "last_in",
+                        "last_status_name", "reps_completed",
+                        "last_out_hash", "last_out_nonzero"],
+    },
+}
+
+
+# ---------------------------------------------------------------------------
+# /dev/hvlab_fuzz shared-memory ioctl transport (Phase 0-1 / 0-2)
+# ---------------------------------------------------------------------------
+HVLAB_FUZZ_BUF_SIZE = 65536
+HVLAB_FUZZ_IN_SIZE = 32768
+HVLAB_FUZZ_OUT_OFF = 32768
+HVLAB_CMD_FMT = "<19I"
+HVLAB_CMD_SIZE = struct.calcsize(HVLAB_CMD_FMT)
+HVLAB_F_USE_MMAP = 1 << 0
+HVLAB_F_RECEIVE = 1 << 1
+HVLAB_F_AUTO_GPADL = 1 << 2
+HVLAB_F_RESTORE_GUARD = 1 << 3
+HVLAB_RACE_DOUBLE_FETCH = 1
+HVLAB_RACE_GPADL_TEARDOWN = 2
+HVLAB_RACE_CHANNEL_LIFECYCLE = 3
+
+
+def _ioc(direction: int, typ: str, nr: int, size: int) -> int:
+    return ((direction << 30) | (size << 16) | (ord(typ) << 8) | nr) & 0xFFFFFFFF
+
+
+HVLAB_IOC_EXEC = _ioc(3, "H", 0x01, HVLAB_CMD_SIZE)
+HVLAB_IOC_RACE = _ioc(3, "H", 0x02, HVLAB_CMD_SIZE)
+
+
+class FuzzDevice:
+    """Thin wrapper around /dev/hvlab_fuzz mmap + ioctl(HVLAB_IOC_EXEC/RACE)."""
+
+    def __init__(self, path: str = "/dev/hvlab_fuzz") -> None:
+        self.fd = os.open(path, os.O_RDWR)
+        self.mem = mmap.mmap(self.fd, HVLAB_FUZZ_BUF_SIZE,
+                             prot=mmap.PROT_READ | mmap.PROT_WRITE, flags=mmap.MAP_SHARED)
+
+    def close(self) -> None:
+        try:
+            self.mem.close()
+        except Exception:
+            pass
+        try:
+            os.close(self.fd)
+        except OSError:
+            pass
+
+    def submit(self, *, op: int = 0, payload: bytes = b"", hdr: list[int] | None = None,
+               flags: int = 0, timeout_ms: int = 1000, out_len: int = HVLAB_FUZZ_OUT_OFF,
+               threads: int = 0, race_mode: int = 0, race_iters: int = 0,
+               race_offset: int = 0, race_len: int = 0, race: bool = False) -> dict:
+        payload = payload[:HVLAB_FUZZ_IN_SIZE]
+        hwords = list((hdr or [])[:8])
+        hword_count = len(hwords)
+        while len(hwords) < 8:
+            hwords.append(0)
+        fields = [
+            int(op), len(payload), hword_count, int(flags), int(timeout_ms),
+            int(out_len), int(threads), int(race_mode), int(race_iters),
+            int(race_offset), int(race_len), *hwords,
+        ]
+        raw = bytearray(struct.pack(HVLAB_CMD_FMT, *fields))
+        if payload:
+            self.mem[0:len(payload)] = payload
+        req = HVLAB_IOC_RACE if race else HVLAB_IOC_EXEC
+        try:
+            fcntl.ioctl(self.fd, req, raw, True)
+        except OSError as e:
+            return {"ok": False, "errno": e.errno, "error": str(e), "rc": e.errno}
+        vals = struct.unpack(HVLAB_CMD_FMT, bytes(raw))
+        out_len_n = max(0, min(int(vals[5]), HVLAB_FUZZ_OUT_OFF))
+        out = bytes(self.mem[HVLAB_FUZZ_OUT_OFF:HVLAB_FUZZ_OUT_OFF + out_len_n]) if out_len_n else b""
+        return {
+            "ok": True, "op": vals[0], "payload_len": vals[1], "hdr_words": vals[2],
+            "flags": vals[3], "timeout_ms": vals[4], "out_len": out_len_n,
+            "out": out,
+        }
+
+
+_DEV_OBJ: FuzzDevice | None = None
+_DEV_TRIED = False
+
+
+def fuzz_device() -> FuzzDevice | None:
+    global _DEV_OBJ, _DEV_TRIED
+    if os.environ.get("HVLAB_DISABLE_FUZZ_DEV", "0") == "1":
+        return None
+    if not _DEV_TRIED:
+        _DEV_TRIED = True
+        try:
+            _DEV_OBJ = FuzzDevice()
+        except OSError:
+            _DEV_OBJ = None
+    return _DEV_OBJ
+
+
+def _hex_to_bytes_safe(value) -> bytes | None:
+    text = str(value or "").strip()
+    if not text:
+        return b""
+    if len(text) % 2:
+        text = text[:-1]
+    try:
+        return bytes.fromhex(text)
+    except ValueError:
+        return None
+
+
+def _needs_fuzz_dev(target: str, params: dict) -> bool:
+    """Route payloads beyond the sysfs charp 1024-byte cap through the ioctl device."""
+    if fuzz_device() is None:
+        return False
+    if target == "synthvid":
+        return len(str(params.get("payload_hex") or "")) > 1022
+    if target == "hvcall":
+        return len(str(params.get("in_hex") or "")) > 1022
+    if target == "vmbus_core":
+        return str(params.get("op") or "") == "race"
+    return False
+
+
+def apply_via_fuzz_dev(target: str, params: dict) -> dict | None:
+    """Execute a large-payload/race case through /dev/hvlab_fuzz.
+
+    Returns None when the regular sysfs path should handle the case.
+    """
+    dev = fuzz_device()
+    if dev is None:
+        return None
+    if target == "synthvid" and len(str(params.get("payload_hex") or "")) > 1022:
+        payload = _hex_to_bytes_safe(params.get("payload_hex"))
+        if payload is None:
+            return {"ok": False, "error": "payload_hex is not valid hex", "rc": 22}
+        hdr = [
+            int(params.get("msg_type", 1)), int(params.get("declared_size", 0)),
+            int(params.get("wire_len", 0)), int(params.get("sv_version", 0x00050003)),
+        ]
+        r = dev.submit(
+            op=2, payload=payload, hdr=hdr,
+            flags=HVLAB_F_USE_MMAP,
+            timeout_ms=1000, out_len=HVLAB_FUZZ_OUT_OFF,
+        )
+        if not r.get("ok"):
+            return {"ok": False, "error": r.get("error", "ioctl failed"), "rc": r.get("rc", 1)}
+        return {"ok": True}
+    if target == "hvcall" and len(str(params.get("in_hex") or "")) > 1022:
+        payload = _hex_to_bytes_safe(params.get("in_hex"))
+        if payload is None:
+            return {"ok": False, "error": "in_hex is not valid hex", "rc": 22}
+        fi1 = int(params.get("fast_in1", 0) or 0)
+        fi2 = int(params.get("fast_in2", 0) or 0)
+        hdr = [
+            int(params.get("code", 0) or 0), int(params.get("fast", 0) or 0),
+            fi1 & 0xFFFFFFFF, (fi1 >> 32) & 0xFFFFFFFF,
+            fi2 & 0xFFFFFFFF, (fi2 >> 32) & 0xFFFFFFFF,
+        ]
+        r = dev.submit(
+            op=0, payload=payload, hdr=hdr,
+            flags=HVLAB_F_USE_MMAP | HVLAB_F_AUTO_GPADL,
+            timeout_ms=1000, out_len=84,
+        )
+        if not r.get("ok"):
+            return {"ok": False, "error": r.get("error", "ioctl failed"), "rc": r.get("rc", 1)}
+        return {"ok": True}
+    if target == "vmbus_core" and str(params.get("op") or "") == "race":
+        r = dev.submit(
+            op=0, payload=b"", hdr=[],
+            threads=int(params.get("threads", 2) or 2),
+            race_mode=int(params.get("race_mode", HVLAB_RACE_DOUBLE_FETCH) or HVLAB_RACE_DOUBLE_FETCH),
+            race_iters=int(params.get("race_iters", 1000) or 1000),
+            race_offset=int(params.get("race_offset", 0) or 0),
+            race_len=int(params.get("race_len", 4) or 4),
+            race=True, out_len=0,
+        )
+        if not r.get("ok"):
+            return {"ok": False, "error": r.get("error", "ioctl race failed"), "rc": r.get("rc", 1)}
+        return {"ok": True}
+    return None
+
+
+def _split_dev_params(target: str, params: dict) -> dict:
+    """Remove charp parameters that are carried in the mmap payload instead."""
+    out = dict(params)
+    if target == "synthvid" and len(str(out.get("payload_hex") or "")) > 1022:
+        out.pop("payload_hex", None)
+    if target == "hvcall" and len(str(out.get("in_hex") or "")) > 1022:
+        out.pop("in_hex", None)
+    if target == "vmbus_core" and str(out.get("op") or "") == "race":
+        out.pop("op", None)
+    return out
+
+
+def module_for(target: str) -> str:
+    if SPEC and SPEC.get("name") == target:
+        return str(SPEC["module_name"])
+    return MODULES.get(target, "")
+
+
+def l2cfg(target: str) -> dict:
+    if SPEC and SPEC.get("name") == target:
+        return dict(SPEC.get("l2") or {})
+    return dict(LEGACY_L2.get(target) or {})
+def is_python_runner(target: str) -> bool:
+    return str(l2cfg(target).get("runner") or "module") == "python"
+
+
+SYNTHVID_DEV = "5620e0c7-8062-4dce-aeb7-520c7ef76171"
+
+
+def ts() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+def fsync_append(path: Path, obj: dict, fh=None) -> None:
+    line = json.dumps(obj, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n"
+    if fh is not None:
+        fh.write(line)
+        fh.flush()
+        os.fsync(fh.fileno())
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a", encoding="utf-8") as f:
+        f.write(line)
+        f.flush()
+        os.fsync(f.fileno())
+
+
+def read_text(path: str, timeout: float = 2.0) -> str:
+    p = Path(path)
+    if not p.exists():
+        return ""
+    return p.read_text(encoding="utf-8", errors="replace").strip()
+
+
+def run_cmd(argv: list[str], timeout: float = 5.0, input_text: str | None = None) -> tuple[int, str, str, bool]:
+    try:
+        r = subprocess.run(
+            argv,
+            input=input_text,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
+        return r.returncode, r.stdout, r.stderr, False
+    except subprocess.TimeoutExpired as e:
+        return 124, (e.stdout or ""), (e.stderr or ""), True
+    except FileNotFoundError as e:
+        return 127, "", str(e), False
+    except PermissionError as e:
+        return 126, "", str(e), False
+
+
+def module_param_dir(module: str) -> Path:
+    return Path("/sys/module") / module / "parameters"
+
+
+def format_param_value(value) -> str:
+    if isinstance(value, bool):
+        return "1" if value else "0"
+    if isinstance(value, int):
+        return str(value)
+    if value is None:
+        return ""
+    return str(value)
+
+
+def write_param(module: str, key: str, value) -> None:
+    p = module_param_dir(module) / key
+    if not p.exists():
+        raise FileNotFoundError(f"module parameter missing: {p}")
+    text = format_param_value(value)
+    with open(p, "w", encoding="utf-8") as f:
+        f.write(text)
+
+
+def _apply_spec(spec) -> None:
+    if isinstance(spec, dict) and spec:
+        SPEC.clear()
+        SPEC.update(spec)
+
+
+def _write_module_params_cached(
+    module: str, params: dict, last_written: dict[str, dict[str, str]]
+) -> None:
+    cache = last_written.setdefault(module, {})
+    for key, value in params.items():
+        if key.startswith("_") or key == "trigger":
+            continue
+        text = format_param_value(value)
+        if cache.get(key) == text:
+            continue
+        write_param(module, key, value)
+        cache[key] = text
+
+
+def apply_case(params: dict) -> int:
+    target = str(params.pop("_target", ""))
+    _apply_spec(params.pop("_spec", None))
+    module = module_for(target)
+    if not module:
+        print(json.dumps({"ok": False, "error": f"unknown target {target}"}))
+        return 2
+    # /dev/hvlab_fuzz path for >511-byte charp payloads and kernel races.
+    if _needs_fuzz_dev(target, params):
+        sys_params = _split_dev_params(target, params)
+        for key, value in sys_params.items():
+            if key.startswith("_"):
+                continue
+            write_param(module, key, value)
+        r = apply_via_fuzz_dev(target, params)
+        if r is not None:
+            print(json.dumps(r))
+            return 0 if r.get("ok") else 1
+    for key, value in params.items():
+        if key.startswith("_"):
+            continue
+        write_param(module, key, value)
+    # Trigger last. This syscall can block if the VSP rings stall.
+    write_param(module, "trigger", 1)
+    print(json.dumps({"ok": True}))
+    return 0
+
+
+def apply_race(payload: dict) -> int:
+    target = str(payload.pop("_target", ""))
+    _apply_spec(payload.pop("_spec", None))
+    threads = max(1, min(int(payload.pop("_threads", 2)), 32))
+    module = module_for(target)
+    if not module:
+        print(json.dumps({"ok": False, "error": f"unknown target {target}"}))
+        return 2
+    if target == "vmbus_core" and fuzz_device() is not None:
+        r = apply_via_fuzz_dev(target, {
+            **payload, "op": "race", "threads": threads,
+            "race_mode": int(payload.get("race_mode", HVLAB_RACE_DOUBLE_FETCH) or HVLAB_RACE_DOUBLE_FETCH),
+            "race_iters": int(payload.get("race_iters", 100) or 100),
+        })
+        if r is not None:
+            print(json.dumps(r))
+            return 0 if r.get("ok") else 1
+    for key, value in payload.items():
+        if key.startswith("_"):
+            continue
+        write_param(module, key, value)
+    barrier = threading.Barrier(threads)
+    rcs = [0] * threads
+    errors: list[str] = []
+    err_lock = threading.Lock()
+
+    def _fire(slot: int) -> None:
+        try:
+            barrier.wait(timeout=5.0)
+            write_param(module, "trigger", 1)
+        except Exception as e:
+            rcs[slot] = 1
+            with err_lock:
+                errors.append(str(e))
+
+    workers = [threading.Thread(target=_fire, args=(i,), daemon=True) for i in range(threads)]
+    for t in workers:
+        t.start()
+    for t in workers:
+        t.join()
+    ok = all(r == 0 for r in rcs)
+    print(json.dumps({
+        "ok": ok,
+        "rcs": rcs,
+        "error": "; ".join(errors)[:300] if errors else "",
+    }))
+    return 0 if ok else 1
+
+
+def worker_loop() -> int:
+    """Persistent stdin/stdout JSONL worker that caches unchanged sysfs params."""
+    last_written: dict[str, dict[str, str]] = {}
+    for raw_line in sys.stdin:
+        line = raw_line.strip()
+        if not line:
+            continue
+        try:
+            payload = json.loads(line)
+            if not isinstance(payload, dict):
+                raise ValueError("request must be a JSON object")
+            cmd = payload.pop("_cmd", "apply")
+            target = str(payload.pop("_target", ""))
+            _apply_spec(payload.pop("_spec", None))
+            module = module_for(target)
+            if not module:
+                print(json.dumps({"ok": False, "error": f"unknown target {target}"}), flush=True)
+                continue
+            if cmd == "cleanup":
+                defaults = payload.get("defaults") or {}
+                cache = last_written.setdefault(module, {})
+                for key, value in defaults.items():
+                    if key.startswith("_") or key == "trigger":
+                        continue
+                    p = module_param_dir(module) / key
+                    if not p.exists():
+                        continue
+                    text = format_param_value(value)
+                    if cache.get(key) == text:
+                        continue
+                    write_param(module, key, value)
+                    cache[key] = text
+                opened_param = l2cfg(target).get("opened_param")
+                if opened_param:
+                    opened = read_text(str(module_param_dir(module) / opened_param))
+                    reopen_op = l2cfg(target).get("cleanup_trigger_op")
+                    if opened != "1" and reopen_op is not None:
+                        # Surfaces that can close/reopen a channel during
+                        # exploration (e.g. vmbus_unbound) need an explicit
+                        # reopen to restore the opened precondition.
+                        write_param(module, "trigger_op", reopen_op)
+                        write_param(module, "trigger", 1)
+                        default_op = defaults.get("trigger_op", 1)
+                        write_param(module, "trigger_op", default_op)
+                        cache["trigger_op"] = format_param_value(default_op)
+                        opened = read_text(str(module_param_dir(module) / opened_param))
+                    if opened != "1":
+                        print(json.dumps({
+                            "ok": False,
+                            "error": f"cleanup: channel not opened after reset ({opened_param}={opened!r})",
+                        }), flush=True)
+                        continue
+                print(json.dumps({"ok": True}), flush=True)
+                continue
+            if cmd == "reset_cache":
+                last_written.pop(module, None)
+                print(json.dumps({"ok": True}), flush=True)
+                continue
+            if _needs_fuzz_dev(target, payload):
+                sys_params = _split_dev_params(target, payload)
+                _write_module_params_cached(module, sys_params, last_written)
+                r = apply_via_fuzz_dev(target, payload)
+                if r is not None:
+                    print(json.dumps(r), flush=True)
+                    continue
+            _write_module_params_cached(module, payload, last_written)
+            # Trigger always runs, even if all params matched the cache.
+            write_param(module, "trigger", 1)
+            print(json.dumps({"ok": True}), flush=True)
+        except Exception as e:
+            print(json.dumps({"ok": False, "error": str(e)}), flush=True)
+    return 0
+
+
+def py_worker_loop(script_path: str) -> int:
+    """Persistent in-process worker for userspace Python surface scripts."""
+    real_stdin = sys.stdin
+    real_stdout = sys.stdout
+    real_stderr = sys.stderr
+    p = Path(script_path).resolve()
+    spec = importlib.util.spec_from_file_location("_hvlab_py_surface", str(p))
+    if spec is None or spec.loader is None:
+        real_stdout.write(json.dumps({"ok": False, "error": f"cannot load script: {p}"}) + "\n")
+        real_stdout.flush()
+        return 2
+    mod = importlib.util.module_from_spec(spec)
+    parent = str(p.parent)
+    if parent not in sys.path:
+        sys.path.insert(0, parent)
+    try:
+        spec.loader.exec_module(mod)
+    except Exception as e:
+        real_stdout.write(json.dumps({"ok": False, "error": f"script import failed: {e}"}) + "\n")
+        real_stdout.flush()
+        return 2
+    main_fn = getattr(mod, "main", None)
+    if not callable(main_fn):
+        real_stdout.write(json.dumps({"ok": False, "error": "script missing main()"}) + "\n")
+        real_stdout.flush()
+        return 2
+    for raw_line in real_stdin:
+        line = raw_line.strip()
+        if not line:
+            continue
+        try:
+            req = json.loads(line)
+            if not isinstance(req, dict):
+                raise ValueError("request must be a JSON object")
+        except Exception as e:
+            real_stdout.write(json.dumps({"ok": False, "rc": 1, "error": f"bad request: {e}", "status": {}, "logs": []}) + "\n")
+            real_stdout.flush()
+            continue
+        if req.get("_cmd") == "shutdown":
+            real_stdout.write(json.dumps({"ok": True, "shutdown": True}) + "\n")
+            real_stdout.flush()
+            break
+        params = req.get("params") if isinstance(req.get("params"), dict) else req
+        in_buf = io.StringIO(json.dumps(params, ensure_ascii=False))
+        out_buf = io.StringIO()
+        err_buf = io.StringIO()
+        rc = 0
+        exc_err = ""
+        try:
+            sys.stdin = in_buf
+            sys.stdout = out_buf
+            sys.stderr = err_buf
+            try:
+                ret = main_fn()
+                if isinstance(ret, int):
+                    rc = ret
+            except SystemExit as se:
+                if se.code is None:
+                    rc = 0
+                elif isinstance(se.code, int):
+                    rc = se.code
+                else:
+                    rc = 1
+                    exc_err = str(se.code)[:300]
+            except Exception as e:
+                rc = 1
+                exc_err = f"{type(e).__name__}: {e}"[:300]
+        finally:
+            sys.stdin = real_stdin
+            sys.stdout = real_stdout
+            sys.stderr = real_stderr
+        parsed = _parse_python_surface_output(rc, out_buf.getvalue(), err_buf.getvalue(), exc_err)
+        real_stdout.write(json.dumps(parsed, ensure_ascii=False, separators=(",", ":")) + "\n")
+        real_stdout.flush()
+    return 0
+
+
+def _parse_python_surface_output(rc: int, out: str, err_txt: str, exc_err: str = "") -> dict:
+    obj: dict = {}
+    logs: list[str] = []
+    out_lines = out.splitlines()
+    for idx, line in enumerate(out_lines):
+        st = line.strip()
+        if st.startswith("{"):
+            try:
+                cand = json.loads(st)
+                if isinstance(cand, dict) and idx >= len(out_lines) - 3:
+                    obj = cand
+                    continue
+            except json.JSONDecodeError:
+                pass
+        if st:
+            logs.append(st[:400])
+    if err_txt:
+        logs.extend(x[:400] for x in err_txt.splitlines()[-20:] if x.strip())
+    status = obj.get("status") if isinstance(obj.get("status"), dict) else {}
+    err = exc_err or str(obj.get("error") or "")
+    if rc != 0 and not err:
+        err = (err_txt or out).strip()[:300] or f"script rc={rc}"
+    if rc == 0 and obj.get("ok") is False:
+        rc = 1
+        err = err or "script reported ok=false"
+    return {
+        "ok": rc == 0,
+        "rc": int(rc),
+        "err": err[:300],
+        "error": err[:300],
+        "timed_out": False,
+        "status": status,
+        "logs": logs[-80:],
+    }
+
+
+class PythonCaseWorker:
+    """Persistent child process wrapper for Python surface scripts with timeout isolation."""
+
+    def __init__(self, target_script: str, runner_script: str | None = None) -> None:
+        self._target_script = str(Path(target_script).resolve())
+        self._runner = runner_script or str(globals().get("__file__", "")) or sys.argv[0]
+        self._proc: subprocess.Popen | None = None
+        self._buf = b""
+        self._err_buf: list[str] = []
+        self._err_thread: threading.Thread | None = None
+
+    def _ensure_started(self) -> subprocess.Popen:
+        if self._proc is not None and self._proc.poll() is None:
+            return self._proc
+        self.close()
+        self._buf = b""
+        self._err_buf = []
+        proc = subprocess.Popen(
+            [sys.executable, self._runner, "--py-worker", self._target_script],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            bufsize=0,
+        )
+        assert proc.stdout is not None and proc.stderr is not None
+        os.set_blocking(proc.stdout.fileno(), False)
+
+        def _drain() -> None:
+            assert proc.stderr is not None
+            while True:
+                chunk = proc.stderr.read(4096)
+                if not chunk:
+                    break
+                self._err_buf.append(chunk.decode("utf-8", "replace"))
+                while sum(len(x) for x in self._err_buf) > 4096:
+                    self._err_buf.pop(0)
+
+        t = threading.Thread(target=_drain, daemon=True)
+        t.start()
+        self._proc = proc
+        self._err_thread = t
+        return proc
+
+    def run(self, params: dict, timeout_ms: int) -> dict:
+        try:
+            proc = self._ensure_started()
+        except Exception as e:
+            return {"rc": 1, "err": f"py-worker start failed: {e}", "timed_out": False,
+                    "status": {}, "logs": []}
+        assert proc.stdin is not None and proc.stdout is not None
+        data = (json.dumps({"params": params}, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
+        try:
+            proc.stdin.write(data)
+            proc.stdin.flush()
+        except (BrokenPipeError, OSError) as e:
+            err = "".join(self._err_buf).strip() or f"py-worker write failed: {e}"
+            self.close()
+            return {"rc": 1, "err": err[:300], "timed_out": False, "status": {}, "logs": []}
+
+        deadline = time.monotonic() + max(0.1, timeout_ms / 1000.0)
+        fd = proc.stdout.fileno()
+        sel = selectors.DefaultSelector()
+        sel.register(fd, selectors.EVENT_READ)
+        try:
+            while True:
+                if b"\n" in self._buf:
+                    line, self._buf = self._buf.split(b"\n", 1)
+                    text = line.decode("utf-8", "replace").strip()
+                    if not text:
+                        continue
+                    try:
+                        obj = json.loads(text)
+                    except json.JSONDecodeError:
+                        return {"rc": 1, "err": f"py-worker invalid json: {text[:200]}",
+                                "timed_out": False, "status": {}, "logs": []}
+                    if not isinstance(obj, dict):
+                        return {"rc": 1, "err": "py-worker non-dict response",
+                                "timed_out": False, "status": {}, "logs": []}
+                    return {
+                        "rc": int(obj.get("rc", 0 if obj.get("ok") else 1)),
+                        "err": str(obj.get("err") or obj.get("error") or "")[:300],
+                        "timed_out": False,
+                        "status": obj.get("status") if isinstance(obj.get("status"), dict) else {},
+                        "logs": list(obj.get("logs") or [])[-80:],
+                    }
+                wait = deadline - time.monotonic()
+                if wait <= 0:
+                    self.close()
+                    return {"rc": 124, "err": "user case timeout", "timed_out": True,
+                            "status": {}, "logs": ["py-worker timeout"]}
+                events = sel.select(wait)
+                if not events:
+                    self.close()
+                    return {"rc": 124, "err": "user case timeout", "timed_out": True,
+                            "status": {}, "logs": ["py-worker timeout"]}
+                try:
+                    chunk = os.read(fd, 65536)
+                except BlockingIOError:
+                    continue
+                except OSError as e:
+                    err = "".join(self._err_buf).strip() or f"py-worker read failed: {e}"
+                    self.close()
+                    return {"rc": 1, "err": err[:300], "timed_out": False, "status": {}, "logs": []}
+                if not chunk:
+                    err = "".join(self._err_buf).strip() or "py-worker exited unexpectedly"
+                    self.close()
+                    return {"rc": 1, "err": err[:300], "timed_out": False, "status": {}, "logs": []}
+                self._buf += chunk
+        finally:
+            sel.close()
+
+    def close(self) -> None:
+        proc = self._proc
+        self._proc = None
+        self._buf = b""
+        if proc is None:
+            return
+        try:
+            if proc.stdin is not None and not proc.stdin.closed:
+                proc.stdin.write(b'{"_cmd":"shutdown"}\n')
+                proc.stdin.flush()
+                proc.wait(timeout=0.3)
+        except Exception:
+            pass
+        if proc.poll() is None:
+            try:
+                proc.kill()
+            except OSError:
+                pass
+            try:
+                proc.wait(timeout=1.0)
+            except Exception:
+                pass
+        for stream in (proc.stdin, proc.stdout, proc.stderr):
+            if stream is not None:
+                try:
+                    stream.close()
+                except OSError:
+                    pass
+        if self._err_thread is not None:
+            self._err_thread.join(timeout=0.5)
+            self._err_thread = None
+
+
+class CaseWorker:
+    """Persistent child process wrapper for applying cases with timeout isolation."""
+
+    def __init__(self, script_path: str | None = None) -> None:
+        self._script = script_path or os.path.abspath(__file__)
+        self._proc: subprocess.Popen | None = None
+        self._buf = b""
+        self._err_buf: list[str] = []
+        self._err_thread: threading.Thread | None = None
+
+    def _ensure_started(self) -> subprocess.Popen:
+        if self._proc is not None and self._proc.poll() is None:
+            return self._proc
+        self.close()
+        self._buf = b""
+        self._err_buf = []
+        proc = subprocess.Popen(
+            [sys.executable, self._script, "--worker"],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            bufsize=0,
+        )
+        assert proc.stdout is not None and proc.stderr is not None
+        os.set_blocking(proc.stdout.fileno(), False)
+
+        def _drain() -> None:
+            assert proc.stderr is not None
+            while True:
+                chunk = proc.stderr.read(4096)
+                if not chunk:
+                    break
+                self._err_buf.append(chunk.decode("utf-8", "replace"))
+                while sum(len(x) for x in self._err_buf) > 4096:
+                    self._err_buf.pop(0)
+
+        t = threading.Thread(target=_drain, daemon=True)
+        t.start()
+        self._proc = proc
+        self._err_thread = t
+        return proc
+
+    def request(self, payload: dict, timeout_ms: int) -> tuple[int, str, bool]:
+        try:
+            proc = self._ensure_started()
+        except Exception as e:
+            return 1, f"worker start failed: {e}", False
+        assert proc.stdin is not None and proc.stdout is not None
+        data = (json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
+        try:
+            proc.stdin.write(data)
+            proc.stdin.flush()
+        except (BrokenPipeError, OSError) as e:
+            err = "".join(self._err_buf).strip() or f"worker write failed: {e}"
+            self.close()
+            return 1, err, False
+
+        deadline = time.monotonic() + max(0.1, timeout_ms / 1000.0)
+        fd = proc.stdout.fileno()
+        sel = selectors.DefaultSelector()
+        sel.register(fd, selectors.EVENT_READ)
+        try:
+            while True:
+                if b"\n" in self._buf:
+                    line, self._buf = self._buf.split(b"\n", 1)
+                    text = line.decode("utf-8", "replace").strip()
+                    if not text:
+                        continue
+                    try:
+                        obj = json.loads(text)
+                    except json.JSONDecodeError:
+                        return 1, f"worker invalid json: {text[:200]}", False
+                    if obj.get("ok"):
+                        return 0, "", False
+                    return 1, str(obj.get("error") or "worker error"), False
+                wait = deadline - time.monotonic()
+                if wait <= 0:
+                    self.close()
+                    return 124, "case trigger timeout", True
+                events = sel.select(wait)
+                if not events:
+                    self.close()
+                    return 124, "case trigger timeout", True
+                try:
+                    chunk = os.read(fd, 65536)
+                except BlockingIOError:
+                    continue
+                except OSError as e:
+                    err = "".join(self._err_buf).strip() or f"worker read failed: {e}"
+                    self.close()
+                    return 1, err, False
+                if not chunk:
+                    err = "".join(self._err_buf).strip() or "worker exited unexpectedly"
+                    self.close()
+                    return 1, err, False
+                self._buf += chunk
+        finally:
+            sel.close()
+
+    def apply(self, target: str, params: dict, timeout_ms: int) -> tuple[int, str, bool]:
+        return self.request({"_cmd": "apply", "_target": target, "_spec": SPEC, **params}, timeout_ms)
+
+    def cleanup(self, target: str, defaults: dict, timeout_ms: int = 5000) -> tuple[bool, str]:
+        rc, err, to = self.request(
+            {"_cmd": "cleanup", "_target": target, "_spec": SPEC, "defaults": defaults or {}},
+            timeout_ms,
+        )
+        if rc == 0 and not to:
+            return True, ""
+        return False, err or "cleanup failed"
+
+    def close(self) -> None:
+        proc = self._proc
+        self._proc = None
+        self._buf = b""
+        if proc is None:
+            return
+        try:
+            proc.kill()
+        except OSError:
+            pass
+        try:
+            proc.wait(timeout=1.0)
+        except Exception:
+            pass
+        for stream in (proc.stdin, proc.stdout, proc.stderr):
+            if stream is not None:
+                try:
+                    stream.close()
+                except OSError:
+                    pass
+        if self._err_thread is not None:
+            self._err_thread.join(timeout=0.5)
+            self._err_thread = None
+
+
+class KmsgReader:
+    """Zero-subprocess kernel ring buffer reader using /dev/kmsg."""
+
+    def __init__(self, path: str = "/dev/kmsg") -> None:
+        self._fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+
+    def clear(self) -> None:
+        try:
+            os.lseek(self._fd, 0, os.SEEK_END)
+            return
+        except OSError:
+            pass
+        while True:
+            try:
+                os.read(self._fd, 8192)
+            except BlockingIOError:
+                break
+            except OSError as e:
+                if e.errno in (errno.EAGAIN, errno.EWOULDBLOCK):
+                    break
+                if e.errno == errno.EPIPE:
+                    continue
+                raise
+
+    @staticmethod
+    def format_record(raw: str) -> str:
+        raw = raw.rstrip("\r\n")
+        if ";" not in raw:
+            return raw
+        meta, msg = raw.split(";", 1)
+        parts = meta.split(",")
+        if len(parts) >= 3:
+            try:
+                ts_us = int(parts[2])
+                return f"[{ts_us // 1_000_000:5d}.{ts_us % 1_000_000:06d}] {msg}"
+            except ValueError:
+                pass
+        return msg
+
+    def read_lines(self) -> list[str]:
+        lines: list[str] = []
+        while True:
+            try:
+                chunk = os.read(self._fd, 8192)
+            except BlockingIOError:
+                break
+            except OSError as e:
+                if e.errno in (errno.EAGAIN, errno.EWOULDBLOCK):
+                    break
+                if e.errno == errno.EPIPE:
+                    continue
+                break
+            if not chunk:
+                break
+            text = chunk.decode("utf-8", errors="replace")
+            rec_lines = text.splitlines()
+            if rec_lines:
+                lines.append(self.format_record(rec_lines[0]))
+        return lines
+
+    def close(self) -> None:
+        if self._fd >= 0:
+            try:
+                os.close(self._fd)
+            except OSError:
+                pass
+            self._fd = -1
+
+
+_KMSG: KmsgReader | None = None
+_KMSG_TRIED = False
+
+
+def _get_kmsg() -> KmsgReader | None:
+    global _KMSG, _KMSG_TRIED
+    if not _KMSG_TRIED:
+        _KMSG_TRIED = True
+        try:
+            _KMSG = KmsgReader("/dev/kmsg")
+        except OSError:
+            _KMSG = None
+    return _KMSG
+
+
+def dmesg_clear() -> None:
+    kr = _get_kmsg()
+    if kr is not None:
+        try:
+            kr.clear()
+            return
+        except OSError:
+            pass
+    run_cmd(["dmesg", "-c"], timeout=2.0)
+
+
+def dmesg_lines() -> list[str]:
+    kr = _get_kmsg()
+    if kr is not None:
+        try:
+            return kr.read_lines()
+        except OSError:
+            pass
+    rc, out, err, timed_out = run_cmd(["dmesg"], timeout=2.0)
+    if rc != 0:
+        return [f"dmesg unavailable rc={rc}: {err[:200]}"]
+    return out.splitlines()
+
+
+def find_vmbus_device_for_driver(driver_name: str) -> str:
+    """Return the vmbus device instance bound to a driver (e.g. hyperv_drm, hv_balloon)."""
+    if not driver_name:
+        return ""
+    for devdir in sorted(glob.glob("/sys/bus/vmbus/devices/*")):
+        drv = Path(devdir) / "driver"
+        try:
+            if drv.exists() and drv.resolve().name == driver_name:
+                return Path(devdir).name
+        except OSError:
+            pass
+    return ""
+
+
+def find_drm_device() -> str:
+    found = find_vmbus_device_for_driver("hyperv_drm")
+    if found:
+        return found
+    if (Path("/sys/bus/vmbus/devices") / SYNTHVID_DEV).exists():
+        return SYNTHVID_DEV
+    return ""
+
+
+def setup_module(target: str, module_dir: Path, setup_timeout_ms: int = 30000) -> tuple[bool, str, str]:
+    # insmod can block on a host handshake (10s for synthvid), so setup
+    # gets its own timeout, independent of the per-case timeout.
+    setup_timeout_s = max(5.0, setup_timeout_ms / 1000.0)
+    cfg = l2cfg(target)
+    module = module_for(target)
+    ko_name = str(SPEC.get("module_file") or f"{module}.ko") if SPEC else f"{module}.ko"
+    ko = module_dir / ko_name
+    if not ko.exists():
+        return False, "", f"module not found: {ko}"
+    if is_python_runner(target):
+        rc, out, err, to = run_cmd(
+            ["python3", str(ko), "probe"], timeout=setup_timeout_s
+        )
+        if rc != 0 or to:
+            return False, "", f"{target} user probe failed rc={rc} to={to} err={(err or out)[:300]}"
+        obj = {}
+        for line in out.splitlines():
+            line = line.strip()
+            if line.startswith("{"):
+                try:
+                    obj = json.loads(line)
+                except json.JSONDecodeError:
+                    pass
+        if not obj.get("ok"):
+            return False, "", f"{target} user probe rejected: {str(obj.get('error') or out)[:300]}"
+        opened_param = cfg.get("opened_param")
+        status = obj.get("status") if isinstance(obj.get("status"), dict) else {}
+        if opened_param and str(status.get(opened_param)) != "1":
+            return False, "", f"{target} probe not opened ({opened_param}={status.get(opened_param)!r})"
+        return True, "", ""
+    dev = ""
+    unbind_driver = cfg.get("unbind_driver")
+    unbind_err = ""
+    if unbind_driver:
+        if unbind_driver == "hyperv_drm":
+            dev = find_drm_device()
+        else:
+            dev = find_vmbus_device_for_driver(unbind_driver)
+        if dev:
+            unbind = Path(f"/sys/bus/vmbus/drivers/{unbind_driver}/unbind")
+            if unbind.exists():
+                try:
+                    unbind.write_text(dev)
+                except OSError as e:
+                    unbind_err = f"unbind {unbind_driver}/{dev} failed: {e}"
+            else:
+                unbind_err = f"unbind path missing: {unbind}"
+        else:
+            unbind_err = f"no vmbus device bound to {unbind_driver}"
+    run_cmd(["rmmod", module], timeout=3.0)
+    dmesg_clear()
+    rc, out, err, to = run_cmd(
+        ["insmod", str(ko), *[str(x) for x in cfg.get("insmod_params") or []]],
+        timeout=setup_timeout_s,
+    )
+    if rc != 0:
+        detail = f" {unbind_err};" if unbind_err else ""
+        return False, dev, f"insmod failed rc={rc} to={to}{detail} err={err[:300]}"
+    settle_s = max(0.2, float(cfg.get("settle_s", 0.2)))
+    opened_param = cfg.get("opened_param")
+    if opened_param:
+        deadline = time.monotonic() + settle_s
+        opened = ""
+        while True:
+            opened = read_text(str(module_param_dir(module) / opened_param))
+            if opened == "1":
+                break
+            if time.monotonic() >= deadline:
+                tail = "\n".join(dmesg_lines()[-20:])
+                return False, dev, f"{target} channel not opened ({opened_param}={opened!r}): {tail[:400]}"
+            time.sleep(0.05)
+    else:
+        time.sleep(settle_s)
+        if not (Path("/sys/module") / module).exists():
+            return False, dev, f"{module} module not present after insmod"
+    return True, dev, ""
+
+
+def teardown_module(target: str, dev: str) -> None:
+    if is_python_runner(target):
+        return
+    cfg = l2cfg(target)
+    module = module_for(target)
+    run_cmd(["rmmod", module], timeout=3.0)
+    unbind_driver = cfg.get("unbind_driver")
+    # Re-binding hyperv_drm after synthvid_fuzz unload can block indefinitely in
+    # a nested lab (host VSP does not answer the immediate re-open), leaving a
+    # D-state process that wedges the next job. Leave the device unbound by
+    # default; the next campaign binds its own driver, and L0 recovery restores
+    # hyperv_drm if the lab is returned to manual use.
+    if unbind_driver and dev and os.environ.get("HVLAB_L2_REBIND_DRIVER", "0") == "1":
+        bind = Path(f"/sys/bus/vmbus/drivers/{unbind_driver}/bind")
+        if bind.exists():
+            try:
+                bind.write_text(dev)
+            except OSError:
+                pass
+
+
+def read_status(target: str) -> dict:
+    module = module_for(target)
+    keys = l2cfg(target).get("status_keys") or []
+    out: dict = {}
+    for k in keys:
+        out[k] = read_text(str(module_param_dir(module) / k))
+    return out
+
+
+_VBUS_FEEDBACK_TARGETS = {"synthvid", "vmbus_core", "vmbus_unbound", "balloon"}
+_HVCALL_TARGETS = {"hvcall"}
+
+
+def feedback_fields(target: str, status: dict) -> dict:
+    """Phase 0-3: always surface structured protocol feedback in result JSON."""
+    def _int(v, default=0):
+        try:
+            return int(str(v), 0)
+        except (TypeError, ValueError):
+            return default
+
+    out: dict = {}
+    if target in _VBUS_FEEDBACK_TARGETS or any(
+        k in status for k in ("recv_len", "reply_head_hex", "last_rx_len")
+    ):
+        out["recv_len"] = _int(status.get("recv_len", status.get("last_rx_len", 0)))
+        out["reply_msg_type"] = _int(status.get("reply_msg_type", status.get("last_rx_type", 0)))
+        out["reply_status"] = _int(status.get("reply_status", 0))
+        out["reply_head_hex"] = str(status.get("reply_head_hex", "") or "")
+    if target in _HVCALL_TARGETS or "last_status" in status:
+        out["hv_status_name"] = str(
+            status.get("last_status_name") or status.get("hv_status_name") or ""
+        )
+        out["reps_completed"] = _int(status.get("reps_completed", 0))
+        out["out_hash"] = str(status.get("last_out_hash") or status.get("out_hash") or "")
+        out["out_nonzero"] = _int(status.get("last_out_nonzero", status.get("out_nonzero", 0)))
+    if target in _VBUS_FEEDBACK_TARGETS and any(
+        k in status for k in ("etw_event_ids",)
+    ):
+        out["etw_event_ids"] = status.get("etw_event_ids")
+    return out
+
+
+def normalize_params(params: dict) -> dict:
+    out = {}
+    for k, v in params.items():
+        if k.startswith("_"):
+            continue
+        out[k] = v
+    return out
+
+
+def apply_params_child(
+    target: str, params: dict, timeout_ms: int, worker: CaseWorker | None = None
+) -> tuple[int, str, bool]:
+    """Apply params + trigger using the persistent worker when provided."""
+    if worker is not None:
+        return worker.apply(target, params, timeout_ms)
+    child_stdin = json.dumps({"_target": target, "_spec": SPEC, **params}, ensure_ascii=False)
+    try:
+        p = subprocess.Popen(
+            [sys.executable, os.path.abspath(__file__), "--apply-case"],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        try:
+            out, err = p.communicate(input=child_stdin, timeout=max(0.1, timeout_ms / 1000.0))
+            rc = p.returncode if p.returncode is not None else 1
+            if rc != 0:
+                err = (err or out or "").strip()
+            return rc, err, False
+        except subprocess.TimeoutExpired:
+            try:
+                p.kill()
+            except OSError:
+                pass
+            try:
+                p.wait(timeout=1.0)
+            except Exception:
+                pass
+            return 124, "case trigger timeout", True
+    except Exception as e:  # pragma: no cover - defensive
+        return 1, f"runner exception: {e}", False
+
+
+def cleanup_case(target: str, defaults: dict) -> tuple[bool, str]:
+    """Reset module params to schema defaults so no state carries over.
+
+    The channel itself stays open (the module has no close/rescind
+    parameter); resetting every writable param is the strongest
+    cleanup the current .ko supports. Failure is reported so the
+    caller can reinitialise the module before the next case.
+    """
+    module = module_for(target)
+    try:
+        for key, value in (defaults or {}).items():
+            if key.startswith("_") or key == "trigger":
+                continue
+            if (module_param_dir(module) / key).exists():
+                write_param(module, key, value)
+    except Exception as e:
+        return False, f"cleanup failed: {e}"
+    opened_param = l2cfg(target).get("opened_param")
+    if opened_param:
+        opened = read_text(str(module_param_dir(module) / opened_param))
+        reopen_op = l2cfg(target).get("cleanup_trigger_op")
+        if opened != "1" and reopen_op is not None:
+            write_param(module, "trigger_op", reopen_op)
+            write_param(module, "trigger", 1)
+            write_param(module, "trigger_op", (defaults or {}).get("trigger_op", 1))
+            opened = read_text(str(module_param_dir(module) / opened_param))
+        if opened != "1":
+            return False, f"cleanup: channel not opened after reset ({opened_param}={opened!r})"
+    return True, ""
+
+
+def apply_race_child(target: str, params: dict, threads: int, timeout_ms: int) -> tuple[int, str, bool, list[int]]:
+    """Run synchronized concurrent trigger writes via one child process."""
+    child_stdin = json.dumps(
+        {"_target": target, "_spec": SPEC, "_threads": threads, **params},
+        ensure_ascii=False,
+    )
+    try:
+        p = subprocess.Popen(
+            [sys.executable, os.path.abspath(__file__), "--apply-race"],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        try:
+            out, err = p.communicate(input=child_stdin, timeout=max(0.1, timeout_ms / 1000.0))
+            rc = p.returncode if p.returncode is not None else 1
+            rcs: list[int] = []
+            msg = (err or "").strip()
+            if out and out.strip():
+                try:
+                    obj = json.loads(out.strip().splitlines()[-1])
+                    rcs = list(obj.get("rcs") or [])
+                    if not obj.get("ok"):
+                        msg = str(obj.get("error") or msg)
+                except json.JSONDecodeError:
+                    msg = (msg or out).strip()
+            return rc, msg, False, rcs
+        except subprocess.TimeoutExpired:
+            try:
+                p.kill()
+            except OSError:
+                pass
+            try:
+                p.wait(timeout=1.0)
+            except Exception:
+                pass
+            return 124, "race trigger timeout", True, [124] * threads
+    except Exception as e:
+        return 1, f"race runner exception: {e}", False, [1] * threads
+
+
+def execute_ops(
+    case: dict,
+    target: str,
+    timeout_ms: int,
+    progress_cb=None,
+    worker: CaseWorker | None = None,
+) -> dict:
+    """Execute an ops sequence (open/send/close/rescind/sleep/thread).
+
+    progress_cb(phase, op_index, rc) is called before and after each
+    op; the caller fsyncs it and streams it to the host so a wedge
+    can be attributed to the last started op.
+    """
+    raw_params = case.get("params", {}) or {}
+    base = normalize_params(raw_params)
+    defaults = raw_params.get("_defaults") or {}
+    ops = raw_params.get("_ops") or []
+    op_rcs: list[int] = []
+    op_notes: list[str] = []
+    last_op_index = None
+    rc = 0
+    err = ""
+    timed_out = False
+    for j, op in enumerate(ops):
+        if not isinstance(op, dict):
+            continue
+        kind = str(op.get("op", "send"))
+        last_op_index = j
+        if progress_cb:
+            progress_cb("started", j, None)
+        op_rc = 0
+        op_err = ""
+        op_timeout = False
+        if kind in ("send", "thread"):
+            merged = dict(base)
+            merged.update(normalize_params(op.get("params") or {}))
+            if kind == "send":
+                op_rc, op_err, op_timeout = apply_params_child(
+                    target, merged, timeout_ms, worker=worker
+                )
+            else:
+                threads = max(1, min(int(op.get("threads", 2)), 32))
+                op_rc, op_err, op_timeout, rcs = apply_race_child(
+                    target, merged, threads, timeout_ms
+                )
+                op_notes.append(f"thread x{threads} rcs={rcs}")
+        elif kind == "sleep":
+            time.sleep(max(0, min(int(op.get("ms", 0)), 10000)) / 1000.0)
+        elif kind == "open":
+            opened_param = l2cfg(target).get("opened_param")
+            if opened_param:
+                opened = read_text(str(module_param_dir(module_for(target)) / opened_param))
+                op_rc = 0 if opened == "1" else 1
+                op_err = "" if op_rc == 0 else f"channel not opened ({opened_param}={opened!r})"
+            else:
+                op_rc = 0 if (Path("/sys/module") / module_for(target)).exists() else 1
+        elif kind in ("close", "rescind"):
+            # No close/rescind parameter in the current .ko: reset
+            # params to defaults and say so in the notes.
+            if worker is not None:
+                ok, cerr = worker.cleanup(target, defaults)
+            else:
+                ok, cerr = cleanup_case(target, defaults)
+            op_rc = 0 if ok else 1
+            op_err = cerr
+            op_notes.append(f"{kind}: param reset only (no module support)")
+        else:
+            op_rc = 1
+            op_err = f"unknown op {kind!r}"
+        op_rcs.append(op_rc)
+        if progress_cb:
+            progress_cb("done", j, op_rc)
+        if op_timeout:
+            timed_out = True
+            rc = 124
+            err = op_err or "op trigger timeout"
+            break
+        if op_rc != 0 and rc == 0:
+            rc = op_rc
+            err = op_err
+    cleanup_ok = False
+    if not timed_out:
+        if worker is not None:
+            cleanup_ok, cerr = worker.cleanup(target, defaults)
+        else:
+            cleanup_ok, cerr = cleanup_case(target, defaults)
+        if not cleanup_ok and not err:
+            err = cerr
+    return {
+        "rc": rc, "err": err, "timed_out": timed_out,
+        "last_op_index": last_op_index, "op_rcs": op_rcs,
+        "op_notes": op_notes, "cleanup_ok": cleanup_ok,
+    }
+
+
+def run_python_case(
+    target: str,
+    module_dir: Path,
+    params: dict,
+    timeout_ms: int,
+    py_worker: PythonCaseWorker | None = None,
+) -> dict:
+    """Run a userspace Python surface script with JSON params on stdin."""
+    module = module_for(target)
+    ko_name = str(SPEC.get("module_file") or f"{module}.py") if SPEC else f"{module}.py"
+    script = module_dir / ko_name
+    if not script.exists():
+        return {"rc": 1, "err": f"script not found: {script}", "timed_out": False,
+                "status": {}, "logs": []}
+    payload = dict(params)
+    if py_worker is not None:
+        return py_worker.run(payload, timeout_ms)
+    try:
+        p = subprocess.run(
+            ["python3", str(script)],
+            input=json.dumps(payload, ensure_ascii=False),
+            capture_output=True,
+            text=True,
+            timeout=max(0.1, timeout_ms / 1000.0),
+        )
+        rc = p.returncode
+        out = p.stdout or ""
+        err_txt = p.stderr or ""
+    except subprocess.TimeoutExpired as e:
+        return {"rc": 124, "err": "user case timeout", "timed_out": True,
+                "status": {}, "logs": [str(e)[:200]]}
+    except Exception as e:
+        return {"rc": 1, "err": f"user case exception: {e}", "timed_out": False,
+                "status": {}, "logs": []}
+    parsed = _parse_python_surface_output(rc, out, err_txt)
+    return {
+        "rc": parsed["rc"],
+        "err": parsed["err"],
+        "timed_out": False,
+        "status": parsed["status"],
+        "logs": parsed["logs"],
+    }
+
+
+def run_case(
+    case: dict,
+    target: str,
+    timeout_ms: int,
+    artifact_dir: Path,
+    progress_cb=None,
+    worker: CaseWorker | None = None,
+    module_dir: Path | None = None,
+    py_worker: PythonCaseWorker | None = None,
+    fast_io: bool = False,
+) -> dict:
+    idx = int(case.get("index", 0))
+    sha = str(case.get("case_sha256", ""))
+    case_id = str(case.get("case_id", sha[:16]))
+    raw_params = case.get("params", {}) or {}
+    params = normalize_params(raw_params)
+    case_art = artifact_dir / sha
+    if not fast_io:
+        case_art.mkdir(parents=True, exist_ok=True)
+    dmesg_clear()
+    started = time.monotonic()
+    ops_result = None
+    extra_status = None
+    extra_logs: list[str] = []
+    cleanup_ok = None
+    if is_python_runner(target):
+        py_params = dict(params)
+        if raw_params.get("_expect_reject"):
+            py_params["_expect_reject"] = True
+        py = run_python_case(
+            target, module_dir or Path("l2"), py_params, timeout_ms, py_worker=py_worker
+        )
+        rc = py["rc"]
+        err = py["err"]
+        timed_out = py["timed_out"]
+        extra_status = py.get("status") or {}
+        extra_logs = list(py.get("logs") or [])
+    elif isinstance(raw_params.get("_ops"), list):
+        ops_result = execute_ops(
+            case, target, timeout_ms, progress_cb=progress_cb, worker=worker
+        )
+        rc = ops_result["rc"]
+        err = ops_result["err"]
+        timed_out = ops_result["timed_out"]
+    else:
+        rc, err, timed_out = apply_params_child(
+            target, params, timeout_ms, worker=worker
+        )
+        settle_s = float(l2cfg(target).get("post_case_settle_s") or 0.0)
+        if settle_s > 0 and not timed_out:
+            time.sleep(min(settle_s, 1.0))
+        reset_defaults = raw_params.get("_reset_defaults")
+        if not timed_out and isinstance(reset_defaults, dict):
+            if worker is not None:
+                c_ok, c_err = worker.cleanup(target, reset_defaults)
+            else:
+                c_ok, c_err = cleanup_case(target, reset_defaults)
+            cleanup_ok = bool(c_ok)
+            if not c_ok and c_err and not err:
+                err = c_err
+
+    status_dict = extra_status if extra_status is not None else read_status(target)
+    if (
+        ops_result is None
+        and not is_python_runner(target)
+        and not timed_out
+        and not raw_params.get("_expect_reject")
+    ):
+        opened_param = l2cfg(target).get("opened_param")
+        if opened_param and str(status_dict.get(opened_param, "")) != "1":
+            cleanup_ok = False
+
+    duration_ms = int((time.monotonic() - started) * 1000)
+    lines = dmesg_lines()
+    if extra_logs:
+        lines = lines + [f"user: {x}" for x in extra_logs[-80:]]
+    full_dmesg = "\n".join(lines) + ("\n" if lines else "")
+    if not fast_io or rc != 0 or timed_out or err or lines:
+        case_art.mkdir(parents=True, exist_ok=True)
+        (case_art / "dmesg.txt").write_text(full_dmesg, encoding="utf-8")
+    # Keep the stream compact; full dmesg stays on L2.
+    excerpt = lines[-80:]
+    result = {
+        "index": idx,
+        "case_id": case_id,
+        "case_sha256": sha,
+        "target": target,
+        "rc": rc,
+        "timed_out": timed_out,
+        "duration_ms": duration_ms,
+        "error": err[:300],
+        "status": status_dict,
+        "l2_dmesg": excerpt,
+        "l2_dmesg_count": len(lines),
+        "l2_dmesg_sha256": hashlib.sha256(full_dmesg.encode("utf-8")).hexdigest(),
+        "ts": ts(),
+    }
+    result.update(feedback_fields(target, status_dict))
+    if ops_result is not None:
+        result["last_op_index"] = ops_result["last_op_index"]
+        result["op_rcs"] = ops_result["op_rcs"]
+        result["op_notes"] = ops_result["op_notes"]
+        result["cleanup_ok"] = ops_result["cleanup_ok"]
+    elif isinstance(cleanup_ok, bool):
+        result["cleanup_ok"] = cleanup_ok
+    if len(json.dumps(result, ensure_ascii=False)) > 12000:
+        # Truncate the excerpt further if the module emitted very long lines.
+        result["l2_dmesg"] = [x[:400] for x in excerpt[-20:]]
+        result["l2_dmesg_truncated"] = True
+    return result
+
+
+def load_completed(progress: Path) -> dict[tuple, dict]:
+    # Cache key is (batch, index, sha): archive replay runs as a
+    # different batch and duplicate-parameter replicates have
+    # different indexes, so neither may reuse a cached result
+    # instead of executing (audit 2026-12-29).
+    done: dict[tuple, dict] = {}
+    if not progress.exists():
+        return done
+    for line in progress.read_text(encoding="utf-8", errors="replace").splitlines():
+        if not line.strip():
+            continue
+        try:
+            rec = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if rec.get("phase") == "done" and rec.get("case_sha256"):
+            done[(str(rec.get("batch")), rec.get("index"),
+                  str(rec["case_sha256"]))] = rec
+    return done
+
+
+def _make_py_worker(target: str, module_dir: Path) -> PythonCaseWorker | None:
+    if not is_python_runner(target) or os.environ.get("HVLAB_PY_WORKER", "1") == "0":
+        return None
+    module = module_for(target)
+    ko_name = str(SPEC.get("module_file") or f"{module}.py") if SPEC else f"{module}.py"
+    script = module_dir / ko_name
+    if not script.exists():
+        return None
+    return PythonCaseWorker(str(script))
+
+
+def _append_jsonl_buffered(fh, obj: dict, *, do_fsync: bool = False) -> None:
+    line = json.dumps(obj, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n"
+    fh.write(line)
+    if do_fsync:
+        fh.flush()
+        os.fsync(fh.fileno())
+
+
+def _run_batch_cases(
+    *,
+    cases: list[dict],
+    target: str,
+    module_dir: Path,
+    results_fh,
+    progress_fh,
+    progress: Path,
+    artifact_dir: Path,
+    job: str,
+    batch: str,
+    timeout_ms: int,
+    setup_timeout_ms: int,
+    done: dict[tuple, dict],
+    worker: CaseWorker,
+    py_worker: PythonCaseWorker | None,
+    dev: str,
+    fast_io: bool,
+) -> tuple[bool, str, bool]:
+    """Execute one batch of cases. Returns (aborted, dev, fatal)."""
+    aborted = False
+    fatal = False
+    cases_since_fsync = 0
+    args = type("_BatchArgs", (), {"batch": batch})()
+    for case in cases:
+        sha = str(case.get("case_sha256", ""))
+        cache_key = (str(args.batch), case.get("index"), sha)
+        if cache_key in done:
+            rec = done[cache_key]
+            result_file = Path(str(rec.get("result_file", "")))
+            if result_file.exists():
+                try:
+                    cached = json.loads(result_file.read_text(encoding="utf-8"))
+                    print(json.dumps(cached, ensure_ascii=False, separators=(",", ":")), flush=True)
+                    continue
+                except json.JSONDecodeError:
+                    pass
+        if fast_io:
+            _append_jsonl_buffered(
+                progress_fh,
+                {
+                    "phase": "started",
+                    "index": case.get("index"),
+                    "case_sha256": sha,
+                    "job": job,
+                    "batch": batch,
+                    "ts": ts(),
+                },
+                do_fsync=False,
+            )
+        else:
+            fsync_append(
+                progress,
+                {
+                    "phase": "started",
+                    "index": case.get("index"),
+                    "case_sha256": sha,
+                    "job": job,
+                    "batch": batch,
+                    "ts": ts(),
+                },
+                fh=progress_fh,
+            )
+
+        def _op_progress(phase: str, op_index: int, op_rc, _case=case, _sha=sha) -> None:
+            fsync_append(
+                progress,
+                {
+                    "phase": f"op_{phase}",
+                    "index": _case.get("index"),
+                    "case_sha256": _sha,
+                    "op_index": op_index,
+                    "rc": op_rc,
+                    "job": job,
+                    "batch": batch,
+                    "ts": ts(),
+                },
+                fh=progress_fh,
+            )
+            print(
+                json.dumps(
+                    {
+                        "_op_progress": True,
+                        "case_sha256": _sha,
+                        "index": _case.get("index"),
+                        "op_index": op_index,
+                        "phase": phase,
+                        "rc": op_rc,
+                    },
+                    separators=(",", ":"),
+                ),
+                flush=True,
+            )
+
+        result = run_case(
+            case, target, timeout_ms, artifact_dir,
+            progress_cb=_op_progress, worker=worker, module_dir=module_dir,
+            py_worker=py_worker, fast_io=fast_io,
+        )
+        rc = result.get("rc", 0)
+        timed_out = bool(result.get("timed_out"))
+        write_res_file = (not fast_io) or (rc != 0) or timed_out or bool(result.get("error"))
+        result_file_str = ""
+        if write_res_file:
+            result_file = artifact_dir / f"{case.get('index')}-{sha}" / "result.json"
+            result_file.parent.mkdir(parents=True, exist_ok=True)
+            result_file.write_text(json.dumps(result, ensure_ascii=False, sort_keys=True), encoding="utf-8")
+            result_file_str = str(result_file)
+        cases_since_fsync += 1
+        need_fsync = (not fast_io) or timed_out or (rc != 0) or (cases_since_fsync >= 50)
+        done_rec = {
+            "phase": "done",
+            "index": case.get("index"),
+            "case_sha256": sha,
+            "job": job,
+            "batch": batch,
+            "timed_out": timed_out,
+            "rc": rc,
+            "ts": ts(),
+        }
+        if result_file_str:
+            done_rec["result_file"] = result_file_str
+        if need_fsync:
+            fsync_append(progress, done_rec, fh=progress_fh)
+        else:
+            _append_jsonl_buffered(progress_fh, done_rec, do_fsync=False)
+        results_fh.write(json.dumps(result, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n")
+        results_fh.flush()
+        if need_fsync and (timed_out or (fast_io and cases_since_fsync >= 50)):
+            os.fsync(results_fh.fileno())
+        if need_fsync:
+            cases_since_fsync = 0
+        print(json.dumps(result, ensure_ascii=False, separators=(",", ":")), flush=True)
+        if timed_out:
+            aborted = True
+            break
+        if result.get("cleanup_ok") is False:
+            worker.close()
+            teardown_module(target, dev)
+            ok, dev, setup_err = setup_module(target, module_dir, setup_timeout_ms)
+            if not ok:
+                print(json.dumps({"batch_error": f"reinit after cleanup failure: {setup_err}"}), flush=True)
+                aborted = True
+                fatal = True
+                break
+            print(json.dumps({"_setup_done": True, "target": target, "reinit": True}), flush=True)
+    return aborted, dev, fatal
+
+
+def serve_loop(args) -> int:
+    """Persistent multi-batch session: sets up module/worker once and runs batches over stdin."""
+    module_dir = Path(args.module_dir)
+    progress = Path(args.progress)
+    results_path = Path(args.results)
+    artifact_dir = Path(args.artifact_dir)
+    progress.parent.mkdir(parents=True, exist_ok=True)
+    results_path.parent.mkdir(parents=True, exist_ok=True)
+
+    ok, dev, setup_err = setup_module(args.target, module_dir, args.setup_timeout_ms)
+    if not ok:
+        print(json.dumps({"batch_error": setup_err, "target": args.target}), flush=True)
+        return 3
+    print(json.dumps({"_setup_done": True, "target": args.target, "serve": True}), flush=True)
+
+    done = load_completed(progress)
+    worker = CaseWorker()
+    py_worker = _make_py_worker(args.target, module_dir)
+    progress_fh = open(progress, "a", encoding="utf-8")
+    results_fh = open(results_path, "a", encoding="utf-8")
+    try:
+        for raw_line in sys.stdin:
+            line = raw_line.strip()
+            if not line:
+                continue
+            try:
+                req = json.loads(line)
+                if not isinstance(req, dict):
+                    raise ValueError("command must be a JSON object")
+            except Exception as e:
+                print(json.dumps({"batch_error": f"invalid serve command: {e}"}), flush=True)
+                continue
+            cmd = str(req.get("_cmd", ""))
+            if cmd == "ping":
+                print(json.dumps({"_pong": True}), flush=True)
+                continue
+            if cmd == "shutdown":
+                print(json.dumps({"_shutdown_ok": True}), flush=True)
+                break
+            if cmd != "run_batch":
+                print(json.dumps({"batch_error": f"unknown serve cmd: {cmd!r}"}), flush=True)
+                continue
+            batch_id = str(req.get("batch", "0"))
+            cases = req.get("cases") or []
+            if not isinstance(cases, list):
+                print(json.dumps({"batch_error": "cases must be a list"}), flush=True)
+                continue
+            timeout_ms = int(req.get("per_case_timeout_ms", args.per_case_timeout_ms))
+            fast_io = bool(req.get("fast_io", args.fast_io))
+            aborted, dev, fatal = _run_batch_cases(
+                cases=cases,
+                target=args.target,
+                module_dir=module_dir,
+                results_fh=results_fh,
+                progress_fh=progress_fh,
+                progress=progress,
+                artifact_dir=artifact_dir,
+                job=args.job,
+                batch=batch_id,
+                timeout_ms=timeout_ms,
+                setup_timeout_ms=args.setup_timeout_ms,
+                done=done,
+                worker=worker,
+                py_worker=py_worker,
+                dev=dev,
+                fast_io=fast_io,
+            )
+            progress_fh.flush()
+            results_fh.flush()
+            try:
+                os.fsync(progress_fh.fileno())
+                os.fsync(results_fh.fileno())
+            except OSError:
+                pass
+            print(
+                json.dumps({"_batch_done": True, "aborted": aborted, "job": args.job, "batch": batch_id}),
+                flush=True,
+            )
+            if aborted or fatal:
+                break
+    finally:
+        worker.close()
+        if py_worker is not None:
+            py_worker.close()
+        for fh in (results_fh, progress_fh):
+            try:
+                fh.flush()
+                os.fsync(fh.fileno())
+            except OSError:
+                pass
+            fh.close()
+        teardown_module(args.target, dev)
+    return 0
+
+
+def state_worker_loop(args) -> int:
+    """Short-lived stateful L2 worker for hv_session (Phase 0-4).
+
+    Auto-cleans the module and exits after --idle-ttl-s of silence so a lost
+    MCP client can never leave a module loaded or a channel open.
+    """
+    module_dir = Path(args.module_dir)
+    target = str(args.target)
+    ok, dev, setup_err = setup_module(target, module_dir, args.setup_timeout_ms)
+    if not ok:
+        print(json.dumps({"batch_error": setup_err, "target": target}), flush=True)
+        return 3
+    state = {"opened": True, "gpadl_id": None, "gpadl_size": 0, "handshake": False,
+             "shared": bytearray(), "last_reply": None}
+    last_used = [time.monotonic()]
+    done = threading.Event()
+
+    def _idle_watch() -> None:
+        ttl = max(5.0, float(getattr(args, "idle_ttl_s", 120) or 120))
+        while not done.is_set():
+            time.sleep(0.5)
+            if time.monotonic() - last_used[0] > ttl:
+                try:
+                    teardown_module(target, dev)
+                finally:
+                    os._exit(0)
+
+    threading.Thread(target=_idle_watch, daemon=True).start()
+    print(json.dumps({"_setup_done": True, "target": target, "stateful": True}), flush=True)
+    try:
+        for raw_line in sys.stdin:
+            line = raw_line.strip()
+            if not line:
+                continue
+            last_used[0] = time.monotonic()
+            try:
+                req = json.loads(line)
+                if not isinstance(req, dict):
+                    raise ValueError("request must be an object")
+            except Exception as e:
+                print(json.dumps({"ok": False, "error": f"bad request: {e}"}), flush=True)
+                continue
+            cmd = str(req.get("_cmd", "step"))
+            if cmd == "shutdown":
+                print(json.dumps({"ok": True, "shutdown": True}), flush=True)
+                break
+            action = str(req.get("action") or "status")
+            a = req.get("params") if isinstance(req.get("params"), dict) else req
+            try:
+                if action == "open_channel":
+                    state["opened"] = True
+                    out = {"ok": True, "opened": True}
+                elif action == "handshake":
+                    if target == "synthvid":
+                        write_param(module_for(target), "msg_type", 1)
+                        write_param(module_for(target), "payload_len", 0)
+                        write_param(module_for(target), "trigger", 1)
+                    state["handshake"] = True
+                    state["version"] = int(a.get("version", 0x00050003) or 0)
+                    out = {"ok": True, "version": state["version"]}
+                elif action == "alloc_gpadl":
+                    size = max(1, min(int(a.get("size", 4096) or 4096), 65536))
+                    if target == "vmbus_core":
+                        write_param(module_for(target), "op", "gpadl_create")
+                        write_param(module_for(target), "gpadl_len", size)
+                        write_param(module_for(target), "trigger", 1)
+                        gh = read_text(str(module_param_dir(module_for(target)) / "gpadl_handle"), timeout=3.0)
+                        state["gpadl_id"] = int(gh) if gh.isdigit() else 0
+                    else:
+                        state["gpadl_id"] = int(a.get("gpadl_id", 0x1000) or 0x1000)
+                    state["gpadl_size"] = size
+                    state["shared"] = bytearray(size)
+                    out = {"ok": True, "gpadl_id": state["gpadl_id"], "gpadl_size": size}
+                elif action == "write_shared_mem":
+                    data = bytes.fromhex(str(a.get("data_hex") or "")) if a.get("data_hex") else b""
+                    if a.get("data_b64"):
+                        import base64 as _b64
+                        data = _b64.b64decode(str(a["data_b64"]))
+                    off = int(a.get("offset", 0) or 0)
+                    if off < 0 or off + len(data) > len(state["shared"]):
+                        raise ValueError("shared memory write out of bounds")
+                    state["shared"][off:off + len(data)] = data
+                    if data and fuzz_device() is not None and target == "vmbus_core":
+                        d = fuzz_device()
+                        r = d.submit(op=2, payload=data, hdr=[off], flags=0, out_len=0)
+                        if not r.get("ok"):
+                            raise ValueError(r.get("error") or "ioctl write failed")
+                    out = {"ok": True, "written": len(data), "offset": off}
+                elif action in ("send_packet", "mutate_and_resend"):
+                    if action == "mutate_and_resend":
+                        moff = int(a.get("offset", 0) or 0)
+                        width = int(a.get("width", a.get("len", 4)) or 4)
+                        value = int(a.get("value", 0xFFFFFFFF) or 0)
+                        if state["shared"]:
+                            if moff < 0 or moff + width > len(state["shared"]):
+                                raise ValueError("mutation offset out of bounds")
+                            if width not in (1, 2, 4, 8):
+                                raise ValueError("width must be 1/2/4/8")
+                            chunk = (value % (1 << (8 * width))).to_bytes(width, "little")
+                            state["shared"][moff:moff + width] = chunk
+                            dmut = fuzz_device()
+                            if dmut is not None and target == "vmbus_core":
+                                r = dmut.submit(op=2, payload=chunk, hdr=[moff],
+                                                flags=0, out_len=0)
+                                if not r.get("ok"):
+                                    raise ValueError(r.get("error") or "ioctl mutation write failed")
+                    payload = b""
+                    if a.get("payload_hex"):
+                        payload = bytes.fromhex(str(a["payload_hex"]))
+                    elif a.get("payload_b64"):
+                        import base64 as _b64
+                        payload = _b64.b64decode(str(a["payload_b64"]))
+                    elif state["shared"]:
+                        payload = bytes(state["shared"][: min(len(state["shared"]), 16384)])
+                    if len(payload) > 16384:
+                        raise ValueError("payload exceeds 16384 bytes")
+                    d = fuzz_device()
+                    if d is not None and target in ("vmbus_core", "synthvid", "unbound_vmbus"):
+                        if target == "vmbus_core":
+                            r = d.submit(op=1, payload=payload, flags=HVLAB_F_RECEIVE,
+                                         timeout_ms=1000, out_len=HVLAB_FUZZ_OUT_OFF)
+                        else:
+                            hdr = [int(a.get("msg_type", 1) or 1), 0, 0, int(a.get("version", 0x00050003) or 0x00050003)]
+                            r = d.submit(op=2, payload=payload, hdr=hdr,
+                                         flags=HVLAB_F_USE_MMAP, timeout_ms=1000, out_len=HVLAB_FUZZ_OUT_OFF)
+                        if not r.get("ok"):
+                            raise ValueError(r.get("error") or "ioctl send failed")
+                    else:
+                        write_param(module_for(target), "trigger", 1)
+                    status = read_status(target)
+                    state["last_reply"] = feedback_fields(target, status)
+                    out = {"ok": True, **state["last_reply"], "status": status}
+                elif action == "inspect_reply":
+                    out = {"ok": True, "reply": state.get("last_reply") or feedback_fields(target, read_status(target))}
+                elif action == "teardown":
+                    if target == "vmbus_core":
+                        write_param(module_for(target), "op", "gpadl_teardown")
+                        write_param(module_for(target), "trigger", 1)
+                    state["gpadl_id"] = None
+                    state["gpadl_size"] = 0
+                    state["shared"] = bytearray()
+                    if a.get("close_channel"):
+                        state["opened"] = False
+                    out = {"ok": True, "torn_down": True}
+                elif action == "status":
+                    out = {"ok": True, "state": {k: (len(v) if isinstance(v, bytearray) else v)
+                                                 for k, v in state.items()}}
+                elif action == "close":
+                    out = {"ok": True, "closing": True}
+                    print(json.dumps(out), flush=True)
+                    break
+                else:
+                    raise ValueError(f"unknown session action: {action!r}")
+            except Exception as e:
+                out = {"ok": False, "error": f"{type(e).__name__}: {e}"}
+            print(json.dumps(out, ensure_ascii=False, separators=(",", ":")), flush=True)
+    finally:
+        done.set()
+        teardown_module(target, dev)
+    return 0
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--target")
+    ap.add_argument("--manifest", default=None,
+                    help="plugin.json surface spec (Slice 4)")
+    ap.add_argument("--module-dir", default="l2")
+    ap.add_argument("--cases", default="cases.jsonl")
+    ap.add_argument("--results", default="results.jsonl")
+    ap.add_argument("--progress", default="/var/lib/hvlab/progress.jsonl")
+    ap.add_argument("--artifact-dir", default="/var/lib/hvlab/artifacts")
+    ap.add_argument("--job", default="local")
+    ap.add_argument("--batch", default="0")
+    ap.add_argument("--per-case-timeout-ms", type=int, default=3000)
+    ap.add_argument("--setup-timeout-ms", type=int, default=30000)
+    ap.add_argument("--fast-io", action="store_true",
+                    help="Skip per-case artifact files and per-case fsync for clean cases")
+    ap.add_argument("--serve", action="store_true",
+                    help="Persistent multi-batch JSONL server over stdin/stdout")
+    ap.add_argument("--apply-case", action="store_true", help=argparse.SUPPRESS)
+    ap.add_argument("--apply-race", action="store_true", help=argparse.SUPPRESS)
+    ap.add_argument("--worker", action="store_true", help=argparse.SUPPRESS)
+    ap.add_argument("--py-worker", default=None, help=argparse.SUPPRESS)
+    ap.add_argument("--state-session-worker", action="store_true",
+                    help="Short-lived stateful hv_session worker (idle TTL auto-cleanup)")
+    ap.add_argument("--idle-ttl-s", type=float, default=120.0)
+    args = ap.parse_args()
+
+    if args.state_session_worker:
+        return state_worker_loop(args)
+
+    if args.py_worker:
+        return py_worker_loop(args.py_worker)
+
+    if args.worker:
+        return worker_loop()
+
+    if args.apply_race:
+        try:
+            payload = json.loads(sys.stdin.read())
+            return apply_race(payload)
+        except Exception as e:
+            print(json.dumps({"ok": False, "error": str(e)}))
+            return 1
+
+    if args.apply_case:
+        try:
+            payload = json.loads(sys.stdin.read())
+            return apply_case(payload)
+        except Exception as e:
+            print(json.dumps({"ok": False, "error": str(e)}))
+            return 1
+
+    if args.manifest:
+        try:
+            SPEC.update(json.loads(Path(args.manifest).read_text(encoding="utf-8")))
+        except Exception as e:
+            print(json.dumps({"batch_error": f"manifest load failed: {e}"}))
+            return 2
+        if not args.target:
+            args.target = str(SPEC.get("name", ""))
+    if not args.target or not module_for(args.target):
+        print(json.dumps({"batch_error": f"unknown target {args.target!r} (no manifest)"}))
+        return 2
+
+    if args.serve:
+        return serve_loop(args)
+
+    if os.geteuid() != 0:
+        print(json.dumps({"batch_error": "hvlab-l2run must run as root"}))
+        return 2
+
+    cases_path = Path(args.cases)
+    results_path = Path(args.results)
+    progress = Path(args.progress)
+    artifact_dir = Path(args.artifact_dir)
+    progress.parent.mkdir(parents=True, exist_ok=True)
+    results_path.parent.mkdir(parents=True, exist_ok=True)
+
+    cases = []
+    with open(cases_path, "r", encoding="utf-8") as f:
+        for line in f:
+            if line.strip():
+                cases.append(json.loads(line))
+    if not cases:
+        print(json.dumps({"batch_error": "no cases"}))
+        return 2
+
+    done = load_completed(progress)
+    module_dir = Path(args.module_dir)
+    ok, dev, setup_err = setup_module(args.target, module_dir, args.setup_timeout_ms)
+    if not ok:
+        print(json.dumps({"batch_error": setup_err, "target": args.target}))
+        return 3
+    # Tell the host watchdog setup is over: from here, silence means a
+    # wedged case, so it can use the short case-phase idle limit even
+    # if the very first case wedges.
+    print(json.dumps({"_setup_done": True, "target": args.target}), flush=True)
+
+    aborted = False
+    worker = CaseWorker()
+    py_worker = _make_py_worker(args.target, module_dir)
+    progress_fh = open(progress, "a", encoding="utf-8")
+    results_fh = open(results_path, "a", encoding="utf-8")
+    try:
+        aborted, dev, _ = _run_batch_cases(
+            cases=cases,
+            target=args.target,
+            module_dir=module_dir,
+            results_fh=results_fh,
+            progress_fh=progress_fh,
+            progress=progress,
+            artifact_dir=artifact_dir,
+            job=args.job,
+            batch=args.batch,
+            timeout_ms=args.per_case_timeout_ms,
+            setup_timeout_ms=args.setup_timeout_ms,
+            done=done,
+            worker=worker,
+            py_worker=py_worker,
+            dev=dev,
+            fast_io=bool(args.fast_io),
+        )
+    finally:
+        worker.close()
+        if py_worker is not None:
+            py_worker.close()
+        try:
+            results_fh.flush()
+            os.fsync(results_fh.fileno())
+        except OSError:
+            pass
+        results_fh.close()
+        progress_fh.close()
+        teardown_module(args.target, dev)
+    print(json.dumps({"_batch_done": True, "aborted": aborted, "job": args.job, "batch": args.batch}))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

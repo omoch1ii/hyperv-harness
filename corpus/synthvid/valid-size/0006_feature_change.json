@@ -1,0 +1,10 @@
+{
+  "name": "0006_feature_change",
+  "params": {
+    "feature_dirt_needed": 1,
+    "feature_ptr_pos_needed": 0,
+    "feature_ptr_shape_needed": 0,
+    "feature_situ_needed": 0,
+    "msg_type": 9
+  }
+}

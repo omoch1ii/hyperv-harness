@@ -1,0 +1,137 @@
+target: vpcivsp
+module: vpcivsp
+description: vPCI VSP PCI config/resource and VPCI VMBus channel boundary campaign
+resources:
+- channel
+- pci_config
+- vpci
+defaults:
+  op: capabilities
+  pci_dev: auto
+  offset: 0
+  length: 64
+  limit: 32
+  timeout_ms: 200
+  child_relid: 16
+  mon_id: 2
+  trans_id: 20737
+  payload_hex: ''
+  channel_id: ''
+  uio_dev: auto
+fields:
+  op:
+    kind: enum
+    values:
+    - capabilities
+    - pci_read_config
+    - pci_resource
+    - vpci_channel_info
+    - vpci_ring_msg
+  pci_dev:
+    kind: enum
+    values:
+    - auto
+  offset:
+    kind: uint
+    boundary:
+    - 0
+    - 1
+    - 16
+    - 64
+    - 256
+    - 4096
+  length:
+    kind: uint
+    boundary:
+    - 1
+    - 2
+    - 4
+    - 16
+    - 64
+    - 256
+  limit:
+    kind: uint
+    boundary:
+    - 1
+    - 8
+    - 32
+    - 256
+  timeout_ms:
+    kind: uint
+    boundary:
+    - 0
+    - 50
+    - 200
+    - 3000
+  child_relid:
+    kind: uint
+    boundary:
+    - 0
+    - 16
+    - 255
+  mon_id:
+    kind: uint
+    boundary:
+    - 0
+    - 2
+    - 255
+  trans_id:
+    kind: uint64
+    boundary:
+    - 0
+    - 1
+    - 20737
+    - 18446744073709551615
+  payload_hex:
+    kind: hex
+    lengths:
+    - 0
+    - 1
+    - 4
+    - 8
+    - 16
+    - 64
+    - 256
+  channel_id:
+    kind: string
+  uio_dev:
+    kind: enum
+    values:
+    - auto
+active_fields:
+  common:
+  - op
+  - pci_dev
+  - offset
+  - length
+  - limit
+  - timeout_ms
+  - child_relid
+  - mon_id
+  - trans_id
+  - payload_hex
+  - channel_id
+  - uio_dev
+mutation_ops:
+  int_edge:
+  - offset
+  - length
+  - limit
+  - timeout_ms
+  - child_relid
+  - mon_id
+  - trans_id
+  int_arith:
+  - offset
+  - length
+  - limit
+  - timeout_ms
+  - trans_id
+  count_len:
+  - offset
+  - length
+  - limit
+  type_enum:
+  - op
+  hex_mutate:
+  - payload_hex

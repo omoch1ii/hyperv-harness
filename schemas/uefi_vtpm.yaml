@@ -1,0 +1,199 @@
+target: uefi_vtpm
+module: uefi_vtpm
+description: UEFI runtime variable services and capability-gated vTPM command campaign
+resources:
+- efivar
+- runtime_service
+- vtpm
+defaults:
+  op: efivar_read
+  var_name: SecureBoot
+  guid: 8be4df61-93ca-11d2-aa0d-00e098032b8c
+  max_read: 256
+  limit: 64
+  attributes: 7
+  data_size: 256
+  timeout_ms: 200
+  payload_hex: ''
+  vtpm_dev: auto
+  test_guid: 5a2f8b9e-1111-4222-8333-944455556666
+  test_var_name: HVLAB_SET
+  delete_after: 1
+  fill_byte: 65
+  mass_count: 16
+  tpm_cmd_hex: ''
+  tpm_size_override: 0
+  tpm_ordinal: 128
+  tpm_body_len: 0
+fields:
+  op:
+    kind: enum
+    values:
+    - efi_capabilities
+    - efivar_list
+    - efivar_read
+    - efi_test_qvi
+    - efi_test_get
+    - vtpm_capabilities
+    - vtpm_open_close
+    - vtpm_txn
+    - efivar_set
+    - efivar_mass
+    - vtpm_cmd_boundary
+  var_name:
+    kind: enum
+    values:
+    - SecureBoot
+    - BootCurrent
+    - BootOrder
+    - PK
+    - KEK
+    - SecureBootEnable
+    - nonexistent
+  guid:
+    kind: enum
+    values:
+    - 8be4df61-93ca-11d2-aa0d-00e098032b8c
+  max_read:
+    kind: uint
+    boundary:
+    - 0
+    - 1
+    - 8
+    - 64
+    - 256
+    - 4096
+  limit:
+    kind: uint
+    boundary:
+    - 1
+    - 8
+    - 64
+    - 1024
+  attributes:
+    kind: uint
+    boundary:
+    - 0
+    - 1
+    - 2
+    - 4
+    - 7
+    - 4294967295
+  data_size:
+    kind: uint
+    boundary:
+    - 0
+    - 1
+    - 36
+    - 256
+    - 4096
+  timeout_ms:
+    kind: uint
+    boundary:
+    - 0
+    - 10
+    - 200
+    - 2000
+  payload_hex:
+    kind: hex
+    lengths:
+    - 0
+    - 1
+    - 4
+    - 8
+    - 16
+    - 64
+  test_guid:
+    kind: string
+  test_var_name:
+    kind: string
+  delete_after:
+    kind: enum
+    values:
+    - 0
+    - 1
+  fill_byte:
+    kind: uint
+    boundary:
+    - 0
+    - 65
+    - 255
+  mass_count:
+    kind: uint
+    boundary:
+    - 1
+    - 8
+    - 16
+    - 64
+    - 512
+  tpm_cmd_hex:
+    kind: hex
+    lengths:
+    - 0
+    - 1
+    - 4
+    - 6
+    - 16
+    - 64
+    - 4096
+  tpm_size_override:
+    kind: uint
+    boundary:
+    - 0
+    - 1
+    - 10
+    - 4096
+    - 4294967295
+  tpm_ordinal:
+    kind: uint
+    boundary:
+    - 0
+    - 128
+    - 4294967295
+  tpm_body_len:
+    kind: uint
+    boundary:
+    - 0
+    - 1
+    - 16
+    - 4096
+  vtpm_dev:
+    kind: enum
+    values:
+    - auto
+    - /dev/tpm0
+    - /dev/tpmrm0
+active_fields:
+  common:
+  - op
+  - var_name
+  - guid
+  - max_read
+  - limit
+  - attributes
+  - data_size
+  - timeout_ms
+  - payload_hex
+  - vtpm_dev
+mutation_ops:
+  int_edge:
+  - max_read
+  - limit
+  - attributes
+  - data_size
+  - timeout_ms
+  int_arith:
+  - max_read
+  - data_size
+  - limit
+  - timeout_ms
+  count_len:
+  - max_read
+  - data_size
+  - limit
+  type_enum:
+  - op
+  - var_name
+  - vtpm_dev
+  hex_mutate:
+  - payload_hex

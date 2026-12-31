@@ -1,0 +1,129 @@
+# Synthvid VSP per-case module parameters (synthvid_fuzz.ko, L2 kernel 6.8).
+# Field names match /sys/module/synthvid_fuzz/parameters/*.
+target: synthvid
+module: synthvid_fuzz
+description: "Synthvid VSP message shape and typed fields (valid-size / boundary campaign)"
+resources: [channel]
+defaults:
+  msg_type: 5
+  declared_size: 0
+  wire_len: 0
+  payload_len: 0
+  payload_hex: ""
+  send_flags: 0
+  sv_version: 327683
+  user_ctx: 0
+  vram_gpa: 0
+  vram_gpa_specified: 1
+  situ_active: 1
+  situ_vram_offset: 0
+  situ_depth_bits: 32
+  situ_width: 800
+  situ_height: 600
+  situ_pitch: 3200
+  ptr_is_visible: 1
+  ptr_video_output: 0
+  ptr_image_x: 0
+  ptr_image_y: 0
+  cur_part_idx: -1
+  cur_is_argb: 1
+  cur_width: 1
+  cur_height: 1
+  cur_hot_x: 0
+  cur_hot_y: 0
+  cur_data_hex: ""
+  feature_dirt_needed: 1
+  feature_ptr_pos_needed: 0
+  feature_ptr_shape_needed: 0
+  feature_situ_needed: 0
+  dirt_video_output: 0
+  dirt_count: 1
+  rect_x1: 0
+  rect_y1: 0
+  rect_x2: 100
+  rect_y2: 100
+  res_max_count: 64
+  res_count: 0
+  res_default_index: 0
+  res_is_standard: 0
+  res_width: 1024
+  res_height: 768
+  edid_hex: ""
+fields:
+  msg_type: {kind: enum, values: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 0xffffffff]}
+  declared_size: {kind: uint, boundary: [0, 1, 2, 4, 7, 8, 9, 15, 16, 17, 24, 32, 64, 128, 256, 4096, 65535, 0x7fffffff, 0xffffffff]}
+  wire_len: {kind: uint, boundary: [0, 1, 2, 8, 9, 15, 16, 17, 24, 32, 64, 128, 256, 4096, 65535, 0x7fffffff, 0xffffffff]}
+  payload_len: {kind: uint, boundary: [0, 1, 2, 4, 8, 16, 32, 64, 128, 255, 256, 1024, 4096, 65535, 0xffffffff]}
+  send_flags: {kind: uint, boundary: [0, 1, 2, 0xffffffff]}
+  sv_version: {kind: enum, values: [0x00020003, 0x00050003, 0x00030005]}
+  user_ctx: {kind: uint64, boundary: [0, 1, 0xffffffffffffffff]}
+  vram_gpa: {kind: uint64, boundary: [0, 1, 4096, 0xfffffffffffff000, 0xffffffffffffffff]}
+  vram_gpa_specified: {kind: uint, boundary: [0, 1]}
+  situ_active: {kind: uint, boundary: [0, 1, 2, 0xffffffff]}
+  situ_vram_offset: {kind: uint, boundary: [0, 1, 0xffffffff]}
+  situ_depth_bits: {kind: uint, boundary: [0, 1, 8, 15, 16, 24, 32, 64, 255, 0xffffffff]}
+  situ_width: {kind: uint, boundary: [0, 1, 2, 0x7fff, 0x8000, 0xffff, 0xffffffff]}
+  situ_height: {kind: uint, boundary: [0, 1, 2, 0x7fff, 0x8000, 0xffff, 0xffffffff]}
+  situ_pitch: {kind: uint, boundary: [0, 1, 2, 4, 0x7fff, 0xffff, 0xffffffff]}
+  ptr_is_visible: {kind: uint, boundary: [0, 1, 2, 0xffffffff]}
+  ptr_video_output: {kind: uint, boundary: [0, 1, 0xffffffff]}
+  ptr_image_x: {kind: int, boundary: [-2147483648, -1, 0, 1, 2147483647]}
+  ptr_image_y: {kind: int, boundary: [-2147483648, -1, 0, 1, 2147483647]}
+  cur_part_idx: {kind: int, boundary: [-2147483648, -1, 0, 1, 2, 64, 2147483647]}
+  cur_is_argb: {kind: uint, boundary: [0, 1, 2, 0xffffffff]}
+  cur_width: {kind: uint, boundary: [0, 1, 2, 63, 64, 255, 256, 65535]}
+  cur_height: {kind: uint, boundary: [0, 1, 2, 63, 64, 255, 256, 65535]}
+  cur_hot_x: {kind: uint, boundary: [0, 1, 0xffffffff]}
+  cur_hot_y: {kind: uint, boundary: [0, 1, 0xffffffff]}
+  feature_dirt_needed: {kind: uint, boundary: [0, 1, 2, 0xffffffff]}
+  feature_ptr_pos_needed: {kind: uint, boundary: [0, 1, 2, 0xffffffff]}
+  feature_ptr_shape_needed: {kind: uint, boundary: [0, 1, 2, 0xffffffff]}
+  feature_situ_needed: {kind: uint, boundary: [0, 1, 2, 0xffffffff]}
+  dirt_video_output: {kind: uint, boundary: [0, 1, 0xffffffff]}
+  dirt_count: {kind: uint, boundary: [0, 1, 2, 63, 64, 65, 255, 256, 0xffffffff]}
+  rect_x1: {kind: int, boundary: [-2147483648, -1, 0, 1, 0x7fff, 0x7fffffff]}
+  rect_y1: {kind: int, boundary: [-2147483648, -1, 0, 1, 0x7fff, 0x7fffffff]}
+  rect_x2: {kind: int, boundary: [-2147483648, -1, 0, 1, 0x7fff, 0x7fffffff]}
+  rect_y2: {kind: int, boundary: [-2147483648, -1, 0, 1, 0x7fff, 0x7fffffff]}
+  res_max_count: {kind: uint, boundary: [0, 1, 2, 63, 64, 65, 128, 255, 256, 0xffffffff]}
+  res_count: {kind: uint, boundary: [0, 1, 2, 63, 64, 65, 128, 255, 0xffffffff]}
+  res_default_index: {kind: uint, boundary: [0, 1, 64, 255, 0xffffffff]}
+  res_is_standard: {kind: uint, boundary: [0, 1, 2, 0xffffffff]}
+  res_width: {kind: uint, boundary: [0, 1, 2, 0xffff, 0x10000, 0xffffffff]}
+  res_height: {kind: uint, boundary: [0, 1, 2, 0xffff, 0x10000, 0xffffffff]}
+  payload_hex: {kind: hex, lengths: [0, 1, 2, 4, 8, 16, 32, 64, 128, 256, 1024, 4096]}
+  cur_data_hex: {kind: hex, lengths: [0, 1, 2, 4, 8, 16, 32, 64, 256]}
+  edid_hex: {kind: hex, lengths: [0, 1, 16, 64, 127, 128, 129, 256]}
+active_fields:
+  common: [msg_type, declared_size, wire_len, payload_len, payload_hex, send_flags]
+  overrides:
+    - when: {payload_hex: {non_empty: true}}
+      fields: [msg_type, declared_size, wire_len, payload_len, payload_hex, send_flags]
+  by_field:
+    msg_type:
+      1: [sv_version]
+      2: [sv_version]
+      3: [user_ctx, vram_gpa_specified, vram_gpa]
+      4: [user_ctx]
+      5: [user_ctx, situ_active, situ_vram_offset, situ_depth_bits, situ_width, situ_height, situ_pitch]
+      6: [user_ctx]
+      7: [ptr_is_visible, ptr_video_output, ptr_image_x, ptr_image_y]
+      8: [cur_part_idx, cur_is_argb, cur_width, cur_height, cur_hot_x, cur_hot_y, cur_data_hex]
+      9: [feature_dirt_needed, feature_ptr_pos_needed, feature_ptr_shape_needed, feature_situ_needed]
+      10: [dirt_video_output, dirt_count, rect_x1, rect_y1, rect_x2, rect_y2]
+      11: [res_max_count]
+      12: [res_count, res_default_index, res_is_standard, res_width, res_height, edid_hex]
+mutation_ops:
+  int_edge: [declared_size, wire_len, payload_len, situ_width, situ_height, situ_pitch, dirt_count,
+             res_count, res_max_count, cur_width, cur_height, cur_part_idx, rect_x1, rect_y1, rect_x2, rect_y2,
+             vram_gpa, situ_vram_offset, user_ctx, send_flags, sv_version, ptr_image_x, ptr_image_y,
+             cur_hot_x, cur_hot_y, res_width, res_height, res_default_index, situ_depth_bits]
+  int_arith: [declared_size, wire_len, payload_len, situ_width, situ_height, situ_pitch, dirt_count,
+              res_count, res_max_count, cur_width, cur_height, cur_part_idx, rect_x1, rect_y1, rect_x2, rect_y2,
+              vram_gpa, situ_vram_offset, user_ctx, ptr_image_x, ptr_image_y, res_width, res_height]
+  len_consistency: {declared: declared_size, wire: wire_len}
+  count_len: [dirt_count, res_count, res_max_count, rect_x2, rect_y2, cur_width, cur_height]
+  type_enum: [msg_type, situ_active, cur_is_argb, ptr_is_visible, feature_dirt_needed, feature_situ_needed,
+              vram_gpa_specified, res_is_standard]
+  gpa_dup_overlap: [vram_gpa, situ_vram_offset, user_ctx]
+  hex_mutate: [payload_hex, cur_data_hex, edid_hex]

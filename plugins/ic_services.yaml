@@ -1,0 +1,32 @@
+name: ic_services
+module: assets/l2/ic_services.py
+module_name: ic_services
+schema: schemas/ic_services.yaml
+corpus: corpus/ic_services/seeds
+controls:
+  positive: corpus/ic_services/seeds/0001_kvp_open_close.json
+  negative: corpus/ic_services/controls/negative.json
+  probe_field: msg_op
+cleanup: device_close
+resources:
+- channel
+- kvp
+- vss
+verifier_drivers: []
+pageheap_exes:
+- vmwp.exe
+l2:
+  runner: python
+  settle_s: 0.0
+  opened_param: opened
+  status_keys:
+  - opened
+  - service
+  - op
+  - msg_op
+  - payload_len
+  - device
+  - available
+  - write_rc
+  - read_len
+  - errno

@@ -1,0 +1,8 @@
+{
+  "name": "0001_efivar_read",
+  "params": {
+    "max_read": 256,
+    "op": "efivar_read",
+    "var_name": "SecureBoot"
+  }
+}

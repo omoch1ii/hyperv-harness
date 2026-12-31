@@ -1,0 +1,57 @@
+# Hypercall per-case module parameters (hvcall_fuzz.ko, L2 ring-0).
+target: hvcall
+module: hvcall_fuzz
+description: "Hyper-V hypercall code/control/GPA/payload boundary probe"
+resources: [channel]
+defaults:
+  code: 1
+  fast: 0
+  extra: 0
+  rep: 0
+  rep_start: 0
+  nested: 0
+  in_fill: 0
+  in_hex: "00"
+  gpa_override: 0
+  in_gpa: 0
+  out_gpa: 0
+  fast_in1: 0
+  fast_in2: 0
+  repeats: 1
+  auto_setup: 1
+  setup_pattern: 0
+  input_page_len: 4096
+fields:
+  code: {kind: uint, boundary: [0, 1, 2, 5, 7, 0x0f, 0x10, 0x46, 0x50, 0x51, 0x5c, 0x5d, 0x7b, 0x7c, 0xaf, 0xb0, 0xff, 0x100, 0x1ff, 0x7fff, 0x8000, 0xfffe, 0xffff]}
+  fast: {kind: uint, boundary: [0, 1, 2, 0xffffffff]}
+  extra: {kind: uint64, boundary: [0, 1, 0x1fffffff, 0x10000000, 0x20000000, 0x40000000, 0x80000000, 0x100000000, 0xffffffffffffffff]}
+  rep: {kind: uint, boundary: [0, 1, 2, 64, 240, 241, 510, 511, 1022, 1023]}
+  rep_start: {kind: uint, boundary: [0, 1, 2, 0xfff]}
+  nested: {kind: uint, boundary: [0, 1]}
+  in_fill: {kind: uint, boundary: [0, 0x41, 0x7f, 0x80, 0xff]}
+  gpa_override: {kind: uint, boundary: [0, 1]}
+  in_gpa: {kind: uint64, boundary: [0, 1, 0x1000, 0xfee00000, 0x100000000, 0xfffffffffffff000, 0xffffffffffffffff]}
+  out_gpa: {kind: uint64, boundary: [0, 1, 0x1000, 0xfee00000, 0x100000000, 0xfffffffffffff000, 0xffffffffffffffff]}
+  fast_in1: {kind: uint64, boundary: [0, 1, 0x20, 0xffffffff, 0x100000000, 0xffffffffffffffff]}
+  fast_in2: {kind: uint64, boundary: [0, 1, 0x20, 0xffffffff, 0xffffffffffffffff]}
+  repeats: {kind: uint, boundary: [1, 2, 3, 16, 255]}
+  auto_setup: {kind: uint, boundary: [0, 1]}
+  setup_pattern: {kind: uint, boundary: [0, 1, 0x41, 0xff]}
+  input_page_len: {kind: uint, boundary: [0, 1, 64, 4096]}
+  in_hex: {kind: hex, lengths: [1, 2, 4, 8, 12, 16, 24, 32, 64, 128, 240, 256, 4096]}
+active_fields:
+  common: [code, fast, extra, rep, rep_start, nested, repeats, auto_setup, setup_pattern, input_page_len]
+  rules:
+    - when: {fast: 0}
+      fields: [in_fill, in_hex, gpa_override]
+    - when: {fast: 0, gpa_override: 1}
+      fields: [in_gpa, out_gpa]
+    - when: {fast: {neq: 0}}
+      fields: [fast_in1, fast_in2]
+mutation_ops:
+  int_edge: [code, fast, extra, rep, rep_start, nested, in_fill, gpa_override, in_gpa, out_gpa, fast_in1, fast_in2, repeats]
+  int_arith: [code, extra, rep, rep_start, in_gpa, out_gpa, fast_in1, fast_in2, repeats]
+  count_len: [rep, rep_start, repeats]
+  type_enum: [code, fast, nested, gpa_override]
+  gpa_dup_overlap: [in_gpa, out_gpa]
+  hex_mutate: [in_hex]

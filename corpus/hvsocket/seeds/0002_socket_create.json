@@ -1,0 +1,7 @@
+{
+  "name": "0002_socket_create",
+  "params": {
+    "op": "socket_create",
+    "sock_type": "stream"
+  }
+}

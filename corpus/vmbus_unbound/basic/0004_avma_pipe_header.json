@@ -1,0 +1,12 @@
+{
+  "name": "0004_avma_pipe_header",
+  "params": {
+    "class_sel": 1,
+    "trigger_op": 1,
+    "hdr_words": 2,
+    "hdr0": 1,
+    "hdr1": 16,
+    "payload_len": 0,
+    "pkt_type": 6
+  }
+}

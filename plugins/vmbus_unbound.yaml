@@ -1,0 +1,21 @@
+name: vmbus_unbound
+module: assets/l2/unbound_vmbus_fuzz.ko
+module_name: unbound_vmbus_fuzz
+schema: schemas/vmbus_unbound.yaml
+corpus: corpus/vmbus_unbound/basic
+controls:
+  positive: corpus/vmbus_unbound/basic/0001_avma1_basic.json
+  negative: corpus/vmbus_unbound/controls/negative.json
+  probe_field: hdr0
+cleanup: channel_close
+resources: [channel, unbound_guid]
+verifier_drivers: [vmbus.sys]
+l2:
+  unbind_driver: null
+  insmod_params: ["class_sel=7", "open_on_probe=1"]
+  settle_s: 2.0
+  opened_param: opened
+  cleanup_trigger_op: 2
+  cleanup_each_case: true
+  post_case_settle_s: 0.05
+  status_keys: [opened, opened_mask, total_sent, last_send_ret, total_rx, recv_len, reply_msg_type, reply_status, reply_head_hex]

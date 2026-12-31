@@ -1,0 +1,10 @@
+{
+  "name": "0005_signal_event",
+  "params": {
+    "code": 93,
+    "fast": 1,
+    "fast_in1": 0,
+    "fast_in2": 0,
+    "repeats": 1
+  }
+}

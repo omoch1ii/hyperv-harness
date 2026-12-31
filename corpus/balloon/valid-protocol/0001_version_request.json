@@ -1,0 +1,9 @@
+{
+  "name": "0001_version_request",
+  "params": {
+    "msg_type": 1,
+    "dm_version": 131072,
+    "is_last_attempt": 0,
+    "trans_id": 1
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "name": "0004_vss_write",
+  "params": {
+    "msg_op": 129,
+    "op": "vss_write",
+    "payload_len": 12,
+    "service": "vss",
+    "timeout_ms": 200
+  }
+}

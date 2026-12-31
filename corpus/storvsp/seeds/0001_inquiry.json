@@ -1,0 +1,7 @@
+{
+  "name": "0001_inquiry",
+  "params": {
+    "alloc_len": 36,
+    "command": "inquiry"
+  }
+}

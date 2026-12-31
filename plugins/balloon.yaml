@@ -1,0 +1,19 @@
+name: balloon
+module: assets/l2/hv_balloon_fuzz.ko
+module_name: hv_balloon_fuzz
+schema: schemas/balloon.yaml
+corpus: corpus/balloon/valid-protocol
+controls:
+  positive: corpus/balloon/valid-protocol/0001_version_request.json
+  negative: corpus/balloon/controls/negative.json
+  probe_field: trans_id
+cleanup: param_reset
+resources: [channel, dm]
+verifier_drivers: [vmbus.sys]
+l2:
+  unbind_driver: hv_balloon
+  insmod_params: ["handshake=0", "send_on_probe=0", "require_instance=1"]
+  settle_s: 1.0
+  post_case_settle_s: 0.05
+  opened_param: opened
+  status_keys: [opened, rx_count, last_rx_len, last_rx_type, sent_count, last_send_ret, recv_len, reply_msg_type, reply_status, reply_head_hex]

@@ -1,0 +1,8 @@
+{
+  "name": "0002_open_close",
+  "params": {
+    "iface": "auto",
+    "op": "open_close",
+    "send_count": 1
+  }
+}

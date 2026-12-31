@@ -1,0 +1,1 @@
+{"name": "0006_ring_indices", "params": {"op": "send", "msg_len": 8, "read_index": 0, "write_index": 1, "ring_size": 4096}}

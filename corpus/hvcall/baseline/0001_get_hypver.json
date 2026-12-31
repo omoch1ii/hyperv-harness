@@ -1,0 +1,8 @@
+{
+  "name": "0001_get_hypver",
+  "params": {
+    "code": 70,
+    "fast": 0,
+    "repeats": 1
+  }
+}

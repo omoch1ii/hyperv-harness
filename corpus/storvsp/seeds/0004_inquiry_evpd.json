@@ -1,0 +1,9 @@
+{
+  "name": "0004_inquiry_evpd",
+  "params": {
+    "alloc_len": 64,
+    "command": "inquiry",
+    "evpd": 1,
+    "page": 0
+  }
+}

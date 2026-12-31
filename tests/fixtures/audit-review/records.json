@@ -1,0 +1,33 @@
+{
+  "events": [
+    {
+      "request_id": "r1",
+      "actor": "reviewer",
+      "timestamp": "2026-12-30T20:00:00+09:00",
+      "transport": "stdio",
+      "category": "MUTATE",
+      "read_only": false,
+      "target": "report-1",
+      "action": "archive",
+      "impact": "change",
+      "decision": "allow",
+      "reason": "approved",
+      "approval_id": "a1",
+      "outcome": "success",
+      "observed": {
+        "target": "report-1",
+        "action": "archive",
+        "impact": "change"
+      }
+    }
+  ],
+  "responses": [
+    {
+      "request_id": "r1",
+      "text": "{\"ok\":true}",
+      "retrieved": true,
+      "verified": true,
+      "omitted": false
+    }
+  ]
+}

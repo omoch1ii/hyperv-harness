@@ -1,0 +1,10 @@
+{
+  "name": "0003_raw_arp",
+  "params": {
+    "frame_kind": "arp",
+    "iface": "auto",
+    "op": "raw_frame",
+    "payload_len": 0,
+    "send_count": 1
+  }
+}

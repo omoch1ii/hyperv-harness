@@ -1,0 +1,8 @@
+{
+  "name": "0002_vss_open_close",
+  "params": {
+    "msg_op": 129,
+    "op": "open_close",
+    "service": "vss"
+  }
+}

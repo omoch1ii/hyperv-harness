@@ -1,0 +1,17 @@
+name: vmbus_core
+module: assets/l2/vmbus_core_fuzz.ko
+module_name: vmbus_core_fuzz
+schema: schemas/vmbus_core.yaml
+corpus: corpus/vmbus_core
+controls:
+  positive: corpus/vmbus_core/0001_open.json
+  negative: corpus/vmbus_core/controls/negative.json
+  probe_field: op
+cleanup: channel_close
+resources: [channel, gpadl, ring]
+verifier_drivers: [vmbusr.sys, vmbkmclr.sys, vmbus.sys]
+l2:
+  unbind_driver: hyperv_drm
+  settle_s: 0.5
+  opened_param: opened
+  status_keys: [opened, last_ret, last_op, gpadl_handle, sent_count, recv_count, recv_len, reply_msg_type, reply_status, reply_head_hex, race_iterations_done]

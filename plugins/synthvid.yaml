@@ -1,0 +1,18 @@
+name: synthvid
+module: assets/l2/synthvid_fuzz.ko
+module_name: synthvid_fuzz
+schema: schemas/synthvid.yaml
+corpus: corpus/synthvid/valid-size
+controls:
+  positive: corpus/synthvid/valid-size/0001_version_request.json
+  negative: corpus/synthvid/controls/negative.json
+  probe_field: declared_size
+cleanup: param_reset
+resources: [channel]
+verifier_drivers: [HyperVideo.sys, vmbus.sys]
+l2:
+  unbind_driver: hyperv_drm
+  insmod_params: ["handshake=1", "send_on_probe=0", "sv_version=0x00050003", "require_instance=1"]
+  settle_s: 1.0
+  opened_param: opened
+  status_keys: [opened, rx_count, last_rx_len, last_rx_type, sent_count, last_send_ret, recv_len, reply_msg_type, reply_status, reply_head_hex]

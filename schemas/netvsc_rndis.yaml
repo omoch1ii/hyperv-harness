@@ -1,0 +1,327 @@
+target: netvsc_rndis
+module: netvsc_rndis
+description: netvsc/RNDIS raw Ethernet boundary probes and capability-gated NVSP ring
+  messages
+resources:
+- channel
+- netvsc
+- packet_ring
+defaults:
+  op: open_close
+  iface: auto
+  frame_kind: arp
+  payload_len: 0
+  send_count: 1
+  timeout_ms: 200
+  frame_seed: 1337
+  vlan_id: 0
+  vlan_prio: 0
+  ethertype: 0
+  arp_op: 1
+  src_port: 12345
+  dst_port: 33434
+  tcp_flags: 2
+  ip_ttl: 64
+  ip_proto: 17
+  total_len_override: 0
+  allow_management_iface: 0
+  child_relid: 16
+  mon_id: 2
+  msg_type: 1
+  nvsp_min: 393217
+  nvsp_max: 393217
+  msg_pad_len: 40
+  trans_id: 20481
+  payload_hex: ''
+  frame_hex: ''
+  src_mac: 02:00:00:00:00:01
+  dst_mac: ff:ff:ff:ff:ff:ff
+  src_ip: 192.0.2.10
+  dst_ip: 192.0.2.1
+fields:
+  op:
+    kind: enum
+    values:
+    - capabilities
+    - open_close
+    - raw_frame
+    - nvsp_init
+    - nvsp_msg
+    - nvsp_lifecycle
+    - nvsp_session
+  iface:
+    kind: enum
+    values:
+    - auto
+    - lab0
+  frame_kind:
+    kind: enum
+    values:
+    - arp
+    - ipv4_udp
+    - ipv4_tcp
+    - vlan
+    - runt
+    - oversized
+    - raw
+  payload_len:
+    kind: uint
+    boundary:
+    - 0
+    - 1
+    - 14
+    - 28
+    - 64
+    - 512
+    - 1500
+    - 2048
+    - 4096
+  send_count:
+    kind: uint
+    boundary:
+    - 1
+    - 2
+    - 4
+    - 8
+  timeout_ms:
+    kind: uint
+    boundary:
+    - 0
+    - 50
+    - 200
+    - 1000
+    - 3000
+  frame_seed:
+    kind: uint
+    boundary:
+    - 0
+    - 1
+    - 1337
+    - 4294967295
+  vlan_id:
+    kind: uint
+    boundary:
+    - 0
+    - 1
+    - 4095
+  vlan_prio:
+    kind: uint
+    boundary:
+    - 0
+    - 1
+    - 7
+  ethertype:
+    kind: uint
+    boundary:
+    - 0
+    - 2048
+    - 2054
+    - 33024
+    - 34525
+    - 65535
+  arp_op:
+    kind: uint
+    boundary:
+    - 0
+    - 1
+    - 2
+    - 3
+    - 65535
+  src_port:
+    kind: uint
+    boundary:
+    - 0
+    - 1
+    - 12345
+    - 65535
+  dst_port:
+    kind: uint
+    boundary:
+    - 0
+    - 1
+    - 33434
+    - 65535
+  tcp_flags:
+    kind: uint
+    boundary:
+    - 0
+    - 2
+    - 16
+    - 65535
+  ip_ttl:
+    kind: uint
+    boundary:
+    - 0
+    - 1
+    - 64
+    - 255
+  ip_proto:
+    kind: uint
+    boundary:
+    - 0
+    - 1
+    - 6
+    - 17
+    - 255
+  total_len_override:
+    kind: uint
+    boundary:
+    - 0
+    - 1
+    - 20
+    - 1500
+    - 65535
+  allow_management_iface:
+    kind: uint
+    boundary:
+    - 0
+    - 1
+  child_relid:
+    kind: uint
+    boundary:
+    - 0
+    - 16
+    - 255
+  mon_id:
+    kind: uint
+    boundary:
+    - 0
+    - 2
+    - 255
+  msg_type:
+    kind: uint
+    boundary:
+    - 0
+    - 1
+    - 2
+    - 107
+    - 125
+    - 134
+    - 4294967295
+  nvsp_min:
+    kind: uint
+    boundary:
+    - 0
+    - 393217
+    - 4294967295
+  nvsp_max:
+    kind: uint
+    boundary:
+    - 0
+    - 393217
+    - 4294967295
+  msg_pad_len:
+    kind: uint
+    boundary:
+    - 4
+    - 8
+    - 40
+    - 64
+    - 1024
+  trans_id:
+    kind: uint64
+    boundary:
+    - 0
+    - 1
+    - 20481
+    - 18446744073709551615
+  payload_hex:
+    kind: hex
+    lengths:
+    - 0
+    - 1
+    - 4
+    - 8
+    - 16
+    - 64
+    - 256
+  frame_hex:
+    kind: hex
+    lengths:
+    - 0
+    - 1
+    - 8
+    - 16
+    - 64
+  src_mac:
+    kind: string
+  dst_mac:
+    kind: string
+  src_ip:
+    kind: string
+  dst_ip:
+    kind: string
+active_fields:
+  common:
+  - op
+  - iface
+  - frame_kind
+  - payload_len
+  - send_count
+  - timeout_ms
+  - frame_seed
+  - vlan_id
+  - vlan_prio
+  - ethertype
+  - arp_op
+  - src_port
+  - dst_port
+  - tcp_flags
+  - ip_ttl
+  - ip_proto
+  - total_len_override
+  - child_relid
+  - mon_id
+  - msg_type
+  - nvsp_min
+  - nvsp_max
+  - msg_pad_len
+  - trans_id
+  - payload_hex
+  - frame_hex
+  - src_mac
+  - dst_mac
+  - src_ip
+  - dst_ip
+mutation_ops:
+  int_edge:
+  - payload_len
+  - send_count
+  - timeout_ms
+  - frame_seed
+  - vlan_id
+  - vlan_prio
+  - ethertype
+  - arp_op
+  - src_port
+  - dst_port
+  - tcp_flags
+  - ip_ttl
+  - ip_proto
+  - total_len_override
+  - child_relid
+  - mon_id
+  - msg_type
+  - nvsp_min
+  - nvsp_max
+  - msg_pad_len
+  - trans_id
+  int_arith:
+  - payload_len
+  - send_count
+  - timeout_ms
+  - frame_seed
+  - vlan_id
+  - msg_type
+  - trans_id
+  count_len:
+  - payload_len
+  - send_count
+  - msg_pad_len
+  type_enum:
+  - op
+  - iface
+  - frame_kind
+  hex_mutate:
+  - payload_hex
+  - frame_hex

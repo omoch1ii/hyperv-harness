@@ -1,0 +1,17 @@
+id: balloon-dm-01
+plugin: balloon
+target: balloon
+hypothesis:
+  target_function: "hv_balloon / host Dynamic Memory VSP message parsing (推定)"
+  pattern: "DM 2.0 のヘッダ長・ワイヤ長・PFN レンジ配列・未要求メッセージ型の境界でホスト側状態を壊す"
+  reachability: "hv_balloon を unbind した hv_balloon_fuzz が DM チャネルを開き、陽性対照の VERSION_REQUEST で確認"
+  refutation: "全ケース negative かつ新規性ゼロなら仮説を捨てる"
+mutation: {mode: structured, ops: [int_edge, len_consistency, count_len, type_enum, hex_mutate], seed: 1337}
+budget: {cases: 2000, wall_min: 60, recoveries: 5}
+batch: 100
+per_case_timeout_s: 3
+checkpoint: pre-campaign-balloon-01
+sensitivity: both
+oracle: {known_signatures: [], collect_dumps: true}
+job: {detach: true, resume: true, summary_max_bytes: 2048}
+recovery: {on_wedge: vmms_restart_resume, on_known_signature: classify_and_continue, on_bugcheck: collect_then_restore}

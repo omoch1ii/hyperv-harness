@@ -1,0 +1,9 @@
+{
+  "name": "0002_vram_location",
+  "params": {
+    "msg_type": 3,
+    "user_ctx": 0,
+    "vram_gpa": 0,
+    "vram_gpa_specified": 1
+  }
+}

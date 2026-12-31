@@ -1,0 +1,7 @@
+{
+  "name": "0005_reportluns",
+  "params": {
+    "alloc_len": 64,
+    "command": "reportluns"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "name": "0003_status_report",
+  "params": {
+    "msg_type": 5,
+    "st_num_avail": 1024,
+    "st_num_committed": 512,
+    "st_page_file_size": 0,
+    "st_zero_free": 512,
+    "st_page_file_writes": 0,
+    "st_io_diff": 0,
+    "trans_id": 3
+  }
+}

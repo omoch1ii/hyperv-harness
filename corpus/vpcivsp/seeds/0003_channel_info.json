@@ -1,0 +1,7 @@
+{
+  "name": "0003_channel_info",
+  "params": {
+    "limit": 32,
+    "op": "vpci_channel_info"
+  }
+}
